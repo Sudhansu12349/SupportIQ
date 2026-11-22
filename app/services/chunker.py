@@ -5,9 +5,10 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 def chunk_pages(
     pages: list[dict],
     chunk_size: int = 1000,
-    overlap: int = 150
+    overlap: int = 150,
+    document_id: str | None = None
 ) -> list[dict]:
-    """Split page text using LangChain and preserve page metadata."""
+    """Split page text and preserve document metadata."""
 
     if chunk_size <= 0:
         raise ValueError("chunk_size must be positive")
@@ -26,19 +27,33 @@ def chunk_pages(
     chunks = []
 
     for page in pages:
-        text = page["text"]
 
+        text = page["text"]
         split_texts = splitter.split_text(text)
 
-        for content in split_texts:
-            chunks.append({
-                "chunk_id": (
+        for index, content in enumerate(split_texts, start=1):
+
+            if document_id:
+                chunk_id = (
+                    f"{document_id}_page_"
+                    f"{page['page_number']}_chunk_{index}"
+                )
+            else:
+                chunk_id = (
                     f"{page['source']}_page_"
-                    f"{page['page_number']}_chunk_{len(chunks) + 1}"
-                ),
+                    f"{page['page_number']}_chunk_{index}"
+                )
+
+            chunk = {
+                "chunk_id": chunk_id,
                 "content": content,
                 "source": page["source"],
-                "page_number": page["page_number"],
-            })
+                "page_number": page["page_number"]
+            }
+
+            if document_id:
+                chunk["document_id"] = document_id
+
+            chunks.append(chunk)
 
     return chunks

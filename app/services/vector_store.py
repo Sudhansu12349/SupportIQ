@@ -32,13 +32,20 @@ class VectorStore:
         ids = []
 
         for chunk in chunks:
+
+            metadata = {
+                "source": chunk["source"],
+                "page_number": chunk["page_number"],
+                "chunk_id": chunk["chunk_id"]
+            }
+
+            # Preserve uploaded document identity
+            if "document_id" in chunk:
+                metadata["document_id"] = chunk["document_id"]
+
             document = Document(
                 page_content=chunk["content"],
-                metadata={
-                    "source": chunk["source"],
-                    "page_number": chunk["page_number"],
-                    "chunk_id": chunk["chunk_id"]
-                }
+                metadata=metadata
             )
 
             documents.append(document)
@@ -48,9 +55,41 @@ class VectorStore:
             documents=documents,
             ids=ids
         )
+    
+    def get_all_chunks(self) -> list[dict]:
+        """Retrieve all stored chunks from ChromaDB."""
 
-    def search(self, query: str, top_k: int = 3) -> list[dict]:
-        """Search for relevant chunks using semantic similarity."""
+        stored_data = self.vector_store.get(
+            include=["documents", "metadatas"]
+        )
+
+        contents = stored_data.get("documents") or []
+        metadatas = stored_data.get("metadatas") or []
+        ids = stored_data.get("ids") or []
+
+        chunks = []
+
+        for content, metadata, chunk_id in zip(
+            contents, metadatas, ids
+        ):
+            chunks.append({
+                "content": content,
+                "source": metadata["source"],
+                "page_number": metadata["page_number"],
+                "chunk_id": metadata.get("chunk_id", chunk_id),
+                "document_id": metadata.get("document_id")
+            })
+
+        return chunks
+
+    
+    def search(
+        self,
+        query: str,
+        top_k: int = 3,
+        document_ids: list[str] | None = None
+    ) -> list[dict]:
+        """Search using semantic similarity with optional document filtering."""
 
         if not query or not query.strip():
             raise ValueError("Query cannot be empty.")
@@ -58,9 +97,25 @@ class VectorStore:
         if top_k <= 0:
             raise ValueError("top_k must be positive.")
 
+        # An empty selection should not accidentally search every document.
+        if document_ids is not None and not document_ids:
+            return []
+
+        # Construct ChromaDB metadata filter.
+        search_filter = None
+
+        if document_ids is not None:
+            if len(document_ids) == 1:
+                search_filter = {"document_id": document_ids[0]}
+            else:
+                search_filter = {
+                    "document_id": {"$in": document_ids}
+                }
+
         results = self.vector_store.similarity_search_with_score(
             query,
-            k=top_k
+            k=top_k,
+            filter=search_filter
         )
 
         chunks = []
@@ -71,7 +126,14 @@ class VectorStore:
                 "source": document.metadata["source"],
                 "page_number": document.metadata["page_number"],
                 "chunk_id": document.metadata["chunk_id"],
+                "document_id": document.metadata.get("document_id"),
                 "similarity_distance": float(score)
-            })
+           })
 
         return chunks
+    def delete_by_document_id(self, document_id: str) -> None:
+        """Permanently delete all chunks for a document."""
+        self.vector_store.delete(
+            where={"document_id": document_id}
+        )
+

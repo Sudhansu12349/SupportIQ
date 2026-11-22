@@ -40,3 +40,5 @@ vector_store/
 
 # ChromaDB local vector storage
 chroma_db/
+
+app/data/uploads/

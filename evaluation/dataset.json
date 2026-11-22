@@ -1,0 +1,249 @@
+
+[
+  {
+    "id": 1,
+    "question": "Where must a product have been purchased for the Portronics warranty to apply?",
+    "expected_answer": "The product must have been purchased within India.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_1_chunk_1"],
+    "category": "factual",
+    "annotation_reason": "Specifies the territorial limitation of the warranty."
+  },
+  {
+    "id": 2,
+    "question": "What proof must a customer provide when requesting warranty service?",
+    "expected_answer": "The customer must provide a supporting invoice or bill for a genuine Portronics product.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_1_chunk_1"],
+    "category": "factual",
+    "annotation_reason": "Explicitly mentions the genuine product and supporting invoice requirement."
+  },
+  {
+    "id": 3,
+    "question": "Can a physically damaged product receive warranty coverage?",
+    "expected_answer": "Products with physical damage are not covered under warranty, although they may be evaluated for paid repairs or replacements.",
+    "relevant_chunks": [
+      "Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_1_chunk_1",
+      "Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_1_chunk_2"
+    ],
+    "category": "factual",
+    "annotation_reason": "Both chunks describe the physical damage exclusion and possible paid service."
+  },
+  {
+    "id": 4,
+    "question": "What happens if an unauthorized person attempts to repair a product before it reaches Portronics?",
+    "expected_answer": "The warranty conditions require that no unauthorized person attempt repairs before the product is brought to Portronics.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_1_chunk_2"],
+    "category": "factual",
+    "annotation_reason": "Directly states the restriction on unauthorized repair attempts."
+  },
+  {
+    "id": 5,
+    "question": "Does the warranty cover defects caused by improper use or product modification?",
+    "expected_answer": "The warranty excludes defects caused by improper use and products with modifications or alterations to their circuitry, software or body.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_1_chunk_2"],
+    "category": "semantic",
+    "annotation_reason": "Contains the misuse and modification exclusions."
+  },
+  {
+    "id": 6,
+    "question": "Can using an incompatible adapter or cable affect warranty eligibility?",
+    "expected_answer": "Yes. Using non-standard accessories or accessories with specifications different from the product requirements can make the product out of warranty.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_1_chunk_2"],
+    "category": "keyword",
+    "annotation_reason": "Specifically describes non-standard accessories and their warranty implications."
+  },
+  {
+    "id": 7,
+    "question": "Who bears the expenses and risks of shipping a product to an authorized service centre?",
+    "expected_answer": "The customer bears the expenses and risks of shipping the product to the company's service centre or authorized service centre.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_2_chunk_4"],
+    "category": "factual",
+    "annotation_reason": "Directly states the customer's responsibility for shipping expenses and risks."
+  },
+  {
+    "id": 8,
+    "question": "Who pays for return courier charges after servicing?",
+    "expected_answer": "Portronics pays the return courier charges and accepts responsibility for damage or loss during that transit.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_2_chunk_4"],
+    "category": "keyword",
+    "annotation_reason": "Explicitly mentions return courier charges and transit responsibility."
+  },
+  {
+    "id": 9,
+    "question": "Does getting a product repaired or replaced restart its warranty period?",
+    "expected_answer": "No. The warranty continues only for its remaining unexpired period and is not extended after repair or replacement.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_2_chunk_4"],
+    "category": "semantic",
+    "annotation_reason": "Directly explains warranty continuation after repair or replacement."
+  },
+  {
+    "id": 10,
+    "question": "What happens to components replaced during warranty service?",
+    "expected_answer": "Portronics retains the replaced parts or components.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_2_chunk_4"],
+    "category": "factual",
+    "annotation_reason": "Explicitly states that replaced parts and components are retained by Portronics."
+  },
+  {
+    "id": 11,
+    "question": "What is the maximum claim liability mentioned in the warranty policy?",
+    "expected_answer": "The company's maximum claim obligation, if entertained, is limited to the purchase price of the product.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_2_chunk_5"],
+    "category": "keyword",
+    "annotation_reason": "Contains the maximum claim limitation."
+  },
+  {
+    "id": 12,
+    "question": "What can Portronics offer if a product cannot be repaired?",
+    "expected_answer": "Portronics may provide an equivalent product with minor differences or issue a credit note for the invoice value.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_2_chunk_5"],
+    "category": "semantic",
+    "annotation_reason": "Describes the alternatives available when a product is not repairable."
+  },
+  {
+    "id": 13,
+    "question": "What happens if a customer does not return all accessories when receiving an equivalent replacement or credit note?",
+    "expected_answer": "Reasonable charges may be deducted if the customer does not deposit all product accessories.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_2_chunk_5"],
+    "category": "reasoning",
+    "annotation_reason": "Connects the accessory-return requirement with the deduction provision."
+  },
+  {
+    "id": 14,
+    "question": "What must a customer do before requesting support for a product?",
+    "expected_answer": "The customer must open a trouble ticket or case with Portronics.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_2_chunk_6"],
+    "category": "factual",
+    "annotation_reason": "Explicitly specifies the mandatory trouble-ticket requirement."
+  },
+  {
+    "id": 15,
+    "question": "How long after delivery can a customer request a product replacement?",
+    "expected_answer": "The policy allows replacement of a product unit received within seven days from delivery, subject to the applicable conditions.",
+    "relevant_chunks": [
+      "Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_2_chunk_6",
+      "Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_3_chunk_7"
+    ],
+    "category": "semantic",
+    "annotation_reason": "The two chunks describe the seven-day replacement window and its conditions."
+  },
+  {
+    "id": 16,
+    "question": "Within how many hours must physical damage or a defective delivery be reported?",
+    "expected_answer": "The customer must establish and report the defective condition or physical damage within 24 hours of receiving the product.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_3_chunk_7"],
+    "category": "keyword",
+    "annotation_reason": "Contains the 24-hour reporting requirement."
+  },
+  {
+    "id": 17,
+    "question": "Can a customer get a fresh-box replacement if a newly delivered product does not function properly?",
+    "expected_answer": "Yes. A fresh-box replacement may be provided if the customer establishes that the product is not functioning properly within seven days of delivery.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_3_chunk_7"],
+    "category": "semantic",
+    "annotation_reason": "Describes the fresh-box replacement provision and its time limit."
+  },
+  {
+    "id": 18,
+    "question": "How soon does Portronics typically report its assessment of a damaged or defective product?",
+    "expected_answer": "The policy says the customer is typically informed within 24 hours of Portronics receiving the product.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_3_chunk_7"],
+    "category": "factual",
+    "annotation_reason": "Specifies the typical reporting timeline after product receipt."
+  },
+  {
+    "id": 19,
+    "question": "Can a customer replace a defect-free product simply because they dislike its appearance or sound quality?",
+    "expected_answer": "No. Dissatisfaction with the look or sound quality of a defect-free product is listed as a circumstance in which replacement will not be provided.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_3_chunk_8"],
+    "category": "semantic",
+    "annotation_reason": "Directly describes this replacement exclusion."
+  },
+  {
+    "id": 20,
+    "question": "Are electrical surge damage and user-caused damage eligible for replacement?",
+    "expected_answer": "No. Electrical surge or damage caused by the user is listed among the circumstances in which a product will not be replaced.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_3_chunk_8"],
+    "category": "keyword",
+    "annotation_reason": "Explicitly identifies electrical surge and user-caused damage exclusions."
+  },
+  {
+    "id": 21,
+    "question": "What conditions must be satisfied for a product with a manufacturing defect to qualify for the seven-day repair or replacement policy?",
+    "expected_answer": "The product must have a manufacturing defect, be unused, remain in its original box and include all paperwork, warranties, parts and accessories. The policy provides repair or replacement, not a refund.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_4_chunk_10"],
+    "category": "reasoning",
+    "annotation_reason": "Combines the manufacturing-defect requirement with packaging, unused-condition and documentation requirements."
+  },
+  {
+    "id": 22,
+    "question": "Can a customer cancel an order after Portronics has communicated it and started shipping?",
+    "expected_answer": "No. Cancellation requests are not entertained once the order has been communicated to the customer and the shipping process has been initiated.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_3_chunk_9"],
+    "category": "semantic",
+    "annotation_reason": "Contains the cancellation restriction after shipping has begun."
+  },
+  {
+    "id": 23,
+    "question": "Are orders placed under the Same Day Delivery category eligible for cancellation?",
+    "expected_answer": "No. The policy does not allow cancellation of orders placed under the Same Day Delivery category.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_3_chunk_9"],
+    "category": "factual",
+    "annotation_reason": "Directly states the Same Day Delivery cancellation exclusion."
+  },
+  {
+    "id": 24,
+    "question": "Can products purchased during special occasion offers be cancelled?",
+    "expected_answer": "No. The policy states that cancellations are not entertained for products obtained on special occasions.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_3_chunk_9"],
+    "category": "reasoning",
+    "annotation_reason": "Identifies the special-occasion offer cancellation restriction."
+  },
+  {
+    "id": 25,
+    "question": "How does the policy define a product as new and unused?",
+    "expected_answer": "It must have no scratches, marks or blemishes and must not have been sized or altered. Products showing any indication of use cannot be accepted for return under this condition.",
+    "relevant_chunks": ["Portronics- Warranty, Return & Refund Policy – Portronics.pdf_page_4_chunk_10"],
+    "category": "reasoning",
+    "annotation_reason": "Combines the policy's definition of new and unused with its acceptance restriction."
+  },
+  {
+    "id": 26,
+    "question": "What is the exact warranty duration in months for every Portronics product?",
+    "expected_answer": "The provided policy does not specify an exact warranty duration applicable to every product.",
+    "relevant_chunks": [],
+    "category": "unsupported",
+    "annotation_reason": "The document refers to the warranty period but does not establish a universal duration."
+  },
+  {
+    "id": 27,
+    "question": "Does Portronics provide a lifetime warranty on its products?",
+    "expected_answer": "The provided policy does not establish that Portronics offers a lifetime warranty.",
+    "relevant_chunks": [],
+    "category": "unsupported",
+    "annotation_reason": "No lifetime warranty provision appears in the document."
+  },
+  {
+    "id": 28,
+    "question": "Does Portronics provide free home pickup for every product requiring warranty repair?",
+    "expected_answer": "The provided policy does not specify a free home-pickup service.",
+    "relevant_chunks": [],
+    "category": "unsupported",
+    "annotation_reason": "The policy discusses service-centre shipping responsibilities but does not establish free home pickup."
+  },
+  {
+    "id": 29,
+    "question": "How many days does Portronics take to complete every warranty repair?",
+    "expected_answer": "The provided policy does not specify a fixed repair-completion timeline.",
+    "relevant_chunks": [],
+    "category": "unsupported",
+    "annotation_reason": "The document gives a customer communication timeline but not a universal repair-completion duration."
+  },
+  {
+    "id": 30,
+    "question": "Does Portronics provide a temporary replacement device while a customer's product is being repaired?",
+    "expected_answer": "The provided policy does not mention a temporary replacement device during repairs.",
+    "relevant_chunks": [],
+    "category": "unsupported",
+    "annotation_reason": "No temporary-device or loaner-device provision appears in the document."
+  }
+]

@@ -1,3 +1,4 @@
+
 class HybridRetriever:
     def __init__(self, vector_retriever, bm25_retriever, rrf_k=60):
         if rrf_k <= 0:
@@ -7,21 +8,31 @@ class HybridRetriever:
         self.bm25_retriever = bm25_retriever
         self.rrf_k = rrf_k
 
-    def search(self, query, top_k=3, candidate_k=10):
-
+    def search(
+        self,
+        query,
+        top_k=3,
+        candidate_k=10,
+        document_ids=None
+    ):
         if not query or not query.strip():
             raise ValueError("Query cannot be empty.")
 
         if top_k <= 0 or candidate_k <= 0:
             raise ValueError("top_k and candidate_k must be positive.")
 
-        # Retrieve candidates independently
+        # Retrieve semantic candidates
         vector_results = self.vector_retriever.search(
-            query, top_k=candidate_k
+            query,
+            top_k=candidate_k,
+            document_ids=document_ids
         )
 
+        # Retrieve keyword candidates
         bm25_results = self.bm25_retriever.search(
-            query, top_k=candidate_k
+            query,
+            top_k=candidate_k,
+            document_ids=document_ids
         )
 
         fused_scores = {}

@@ -1,9 +1,22 @@
 
 from functools import lru_cache
+from app.services.document_registry import update_document_status
+from app.services.document_registry import (
+    register_document,
+    list_documents,
+    get_document,
+    delete_document
+)
 from pathlib import Path
+from uuid import uuid4
 import logging
 
-from fastapi import FastAPI, HTTPException
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    UploadFile,
+    File
+)
 from pydantic import BaseModel, Field
 
 from app.services.document_loader import extract_pages
@@ -15,22 +28,67 @@ from app.services.answer_generator import AnswerGenerator
 from app.services.bm25_retriever import BM25Retriever
 from app.services.hybrid_retriever import HybridRetriever
 from app.services.reranker import Reranker
+import os
+import secrets
+from dotenv import load_dotenv
+from fastapi import Depends, Security
+from fastapi.security import APIKeyHeader
 
-
+# --------------------------------------------------
 # Logging configuration
+# --------------------------------------------------
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+# --------------------------------------------------
 # FastAPI application
+# --------------------------------------------------
+
 app = FastAPI(
     title="SupportIQ",
-    version="0.2.0"
+    version="0.3.0"
+)
+
+# --------------------------------------------------
+# Admin authentication configuration
+# --------------------------------------------------
+
+admin_key_header = APIKeyHeader(
+    name="X-Admin-Key",
+    scheme_name="Admin API Key",
+    auto_error=False
 )
 
 
-# Project paths
+def verify_admin_key(
+    api_key: str | None = Security(admin_key_header)
+):
+    expected_key = os.getenv("SUPPORTIQ_ADMIN_KEY")
+
+    if not expected_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Admin authentication is not configured."
+        )
+
+    if not api_key or not secrets.compare_digest(
+        api_key, expected_key
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid admin credentials."
+        )
+
+    return True
+
+# --------------------------------------------------
+# Project paths and configuration
+# --------------------------------------------------
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(PROJECT_ROOT / ".env")
 
 PDF_PATH = (
     PROJECT_ROOT
@@ -42,10 +100,26 @@ PDF_PATH = (
 
 CHROMA_PATH = PROJECT_ROOT / "chroma_db"
 
+# Uploaded documents directory
+UPLOAD_DIR = PROJECT_ROOT / "app" / "data" / "uploads"
 
+# Upload limits
+MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
+CHUNK_SIZE = 1024 * 1024          # 1 MB
+
+
+# --------------------------------------------------
 # Request and response models
+# --------------------------------------------------
+
+
 class ChatRequest(BaseModel):
-    question: str = Field(min_length=1, max_length=2000)
+    question: str = Field(
+        min_length=1,
+        max_length=2000
+    )
+    document_ids: list[str] | None = None
+
 
 
 class Citation(BaseModel):
@@ -59,7 +133,66 @@ class ChatResponse(BaseModel):
     citations: list[Citation]
 
 
+# --------------------------------------------------
 # Initialize RAG services once
+# --------------------------------------------------
+@lru_cache(maxsize=1)
+def get_embedding_model():
+    embedding_service = EmbeddingService()
+    return embedding_service.model
+
+@lru_cache(maxsize=1)
+def get_uploaded_vector_store():
+
+    return VectorStore(
+        embedding_model=get_embedding_model(),
+        persist_directory=str(CHROMA_PATH),
+        collection_name="supportiq_uploaded_documents"
+    )
+
+@lru_cache(maxsize=1)
+def get_uploaded_bm25_retriever():
+    """Initialize BM25 using all persisted uploaded chunks."""
+
+    logger.info("Initializing uploaded-document BM25 index")
+
+    vector_store = get_uploaded_vector_store()
+
+    # Recover existing chunks from persistent ChromaDB
+    chunks = vector_store.get_all_chunks()
+
+    logger.info(
+        "Recovered %d chunks from uploaded-document collection",
+        len(chunks)
+    )
+
+    # Support an initially empty ChromaDB collection
+    if chunks:
+        bm25_retriever = BM25Retriever(chunks)
+    else:
+        bm25_retriever = BM25Retriever()
+
+    logger.info("Uploaded-document BM25 index initialized")
+
+    return bm25_retriever
+
+
+@lru_cache(maxsize=1)
+def get_uploaded_hybrid_retriever():
+    """Create hybrid retrieval for uploaded documents."""
+
+    vector_retriever = Retriever(
+        get_uploaded_vector_store()
+    )
+
+    bm25_retriever = get_uploaded_bm25_retriever()
+
+    return HybridRetriever(
+        vector_retriever=vector_retriever,
+        bm25_retriever=bm25_retriever
+    )
+
+
 @lru_cache(maxsize=1)
 def get_rag_services():
 
@@ -74,11 +207,11 @@ def get_rag_services():
     logger.info("Created %d document chunks", len(chunks))
 
     # 3. Initialize embedding model
-    embedding_service = EmbeddingService()
+    embedding_model = get_embedding_model()
 
     # 4. Initialize ChromaDB
     vector_store = VectorStore(
-        embedding_model=embedding_service.model,
+        embedding_model=embedding_model,
         persist_directory=str(CHROMA_PATH)
     )
 
@@ -107,24 +240,316 @@ def get_rag_services():
     return hybrid_retriever, reranker, answer_generator
 
 
+# --------------------------------------------------
 # Root endpoint
+# --------------------------------------------------
+
 @app.get("/")
 def root():
+
     return {
         "message": "Welcome to SupportIQ",
         "status": "running"
     }
 
 
+# --------------------------------------------------
 # Health endpoint
+# --------------------------------------------------
+
 @app.get("/health")
 def health():
+
     return {
         "status": "healthy"
     }
 
 
+# --------------------------------------------------
+# Document upload endpoint
+# --------------------------------------------------
+
+@app.post("/documents/upload", status_code=201)
+async def upload_document(file: UploadFile = File(...)):
+
+    # 1. Validate filename
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Filename is required."
+        )
+
+    # 2. Validate file extension
+    if Path(file.filename).suffix.lower() != ".pdf":
+        raise HTTPException(
+            status_code=400,
+            detail="Only PDF files are allowed."
+        )
+
+    # 3. Generate a unique filename
+    document_id = str(uuid4())
+    saved_filename = f"{document_id}.pdf"
+
+    UPLOAD_DIR.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    file_path = UPLOAD_DIR / saved_filename
+
+    total_size = 0
+
+    try:
+
+        # 4. Read the first chunk
+        first_chunk = await file.read(CHUNK_SIZE)
+
+        # 5. Validate PDF signature
+        if not first_chunk.startswith(b"%PDF-"):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid PDF file."
+            )
+
+        # 6. Save the file in chunks
+        with file_path.open("wb") as buffer:
+
+            chunk = first_chunk
+
+            while chunk:
+
+                total_size += len(chunk)
+
+                # Check maximum file size
+                if total_size > MAX_FILE_SIZE:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="File size exceeds the 10 MB limit."
+                    )
+
+                buffer.write(chunk)
+
+                # Read next chunk
+                chunk = await file.read(CHUNK_SIZE)
+
+        logger.info(
+             "Document uploaded successfully: %s",
+              saved_filename
+        )
+
+        # 7. Register document metadata
+        metadata = register_document(
+                document_id=document_id,
+                original_filename=file.filename,
+                saved_filename=saved_filename,
+                file_size=total_size
+        )
+       # 8. Extract PDF pages
+        update_document_status(document_id, "processing")
+
+        pages = extract_pages(str(file_path))
+
+        logger.info(
+            "Extracted %d pages from %s",
+            len(pages),
+            saved_filename
+        )
+
+       # 9. Split pages into chunks
+       # Preserve original filename for citations
+        for page in pages:
+           page["source"] = file.filename
+
+       # Generate document-specific chunks
+        chunks = chunk_pages(
+            pages,
+            document_id=document_id
+        )
+
+        logger.info(
+         "Generated %d chunks from %s",
+         len(chunks),
+         saved_filename
+        )
+        # Store uploaded document chunks in ChromaDB
+        uploaded_vector_store = get_uploaded_vector_store()
+
+        uploaded_vector_store.add_chunks(chunks)
+
+        logger.info(
+            "Stored %d chunks in ChromaDB for document %s",
+            len(chunks),
+            document_id
+        )
+
+        # Update BM25 if it has already been initialized
+        if get_uploaded_bm25_retriever.cache_info().currsize > 0:
+
+           uploaded_bm25 = get_uploaded_bm25_retriever()
+
+           uploaded_bm25.add_chunks(chunks)
+
+        logger.info(
+            "Added %d chunks to the uploaded-document BM25 index",
+            len(chunks)
+        )
+ 
+        # 10. Update document status
+        update_document_status(document_id, "processed")
+
+        # 11. Return upload and processing information
+        return {
+           **metadata,
+           "total_pages": len(pages),
+           "total_chunks": len(chunks),
+          "status": "processed",
+           "message": "PDF uploaded, extracted and chunked successfully."
+        }
+
+    except HTTPException:
+
+        # Remove incomplete file
+        file_path.unlink(missing_ok=True)
+        raise
+
+    except Exception:
+
+        file_path.unlink(missing_ok=True)
+
+        update_document_status(document_id, "failed")
+
+        logger.exception(
+         "Document processing failed: %s",
+          document_id
+        )
+
+        raise HTTPException(
+           status_code=500,
+           detail="Document processing failed."
+        )
+
+    except OSError:
+
+        # Remove incomplete file
+        file_path.unlink(missing_ok=True)
+
+        logger.exception(
+            "Failed to save uploaded document"
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Could not save the uploaded document."
+        )
+
+    finally:
+        await file.close()
+
+# --------------------------------------------------
+# List all uploaded documents
+# --------------------------------------------------
+
+@app.get("/documents")
+def get_all_documents():
+
+    documents = list_documents()
+
+    return {
+        "total_documents": len(documents),
+        "documents": documents
+    }
+
+
+# --------------------------------------------------
+# Get a specific document by ID
+# --------------------------------------------------
+
+@app.get("/documents/{document_id}")
+def get_document_details(document_id: str):
+
+    document = get_document(document_id)
+
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found."
+        )
+
+    return document
+
+
+@app.delete("/admin/documents/{document_id}")
+def permanently_delete_document(
+    document_id: str,
+    _: bool = Depends(verify_admin_key)
+):
+    document = get_document(document_id)
+
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found."
+        )
+
+    saved_filename = document.get("saved_filename")
+
+    if not saved_filename or Path(saved_filename).name != saved_filename:
+        raise HTTPException(
+            status_code=500,
+            detail="Invalid document storage metadata."
+        )
+
+    file_path = (UPLOAD_DIR / saved_filename).resolve()
+
+    if file_path.parent != UPLOAD_DIR.resolve():
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid document path."
+        )
+
+    try:
+        # 1. Delete document chunks and embeddings
+        get_uploaded_vector_store().delete_by_document_id(
+            document_id
+        )
+
+        # 2. Delete the physical PDF
+        file_path.unlink(missing_ok=True)
+
+        # 3. Delete document metadata
+        delete_document(document_id)
+
+        # 4. Invalidate cached retrieval indexes
+        get_uploaded_bm25_retriever.cache_clear()
+        get_uploaded_hybrid_retriever.cache_clear()
+
+        logger.warning(
+            "Admin permanently deleted document: %s",
+            document_id
+        )
+
+        return {
+            "status": "deleted",
+            "document_id": document_id,
+            "message": "Document and associated data permanently deleted."
+        }
+
+    except Exception:
+        logger.exception(
+            "Failed to delete document: %s",
+            document_id
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Document deletion failed. Check server logs."
+        )
+
+# --------------------------------------------------
 # Chat endpoint
+# --------------------------------------------------
+
+
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest):
 
@@ -136,30 +561,77 @@ def chat(request: ChatRequest):
             detail="Question cannot be empty or whitespace."
         )
 
-    try:
-        hybrid_retriever, reranker, answer_generator = get_rag_services()
+    document_ids = request.document_ids
 
-        # 1. Hybrid retrieval using Vector Search + BM25 + RRF
-        candidates = hybrid_retriever.search(
-            query=question,
-            top_k=10,
-            candidate_k=10
+    # Reject an explicitly empty document selection
+    if document_ids is not None and not document_ids:
+        raise HTTPException(
+            status_code=422,
+            detail="Select at least one document."
         )
 
-        # 2. Rerank retrieved candidates
+    try:
+
+        # 1. Validate selected uploaded documents
+        if document_ids is not None:
+
+            for document_id in document_ids:
+
+                document = get_document(document_id)
+
+                if document is None:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=f"Document not found: {document_id}"
+                    )
+
+                if document.get("status") != "processed":
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Document is not ready: {document_id}"
+                    )
+
+        # 2. Initialize shared RAG services
+        _, reranker, answer_generator = get_rag_services()
+
+        # 3. Choose the retrieval pipeline
+        if document_ids is None:
+
+            # Original Portronics retrieval
+            hybrid_retriever = get_rag_services()[0]
+
+            candidates = hybrid_retriever.search(
+                query=question,
+                top_k=10,
+                candidate_k=10
+            )
+
+        else:
+
+            # Uploaded-document retrieval
+            hybrid_retriever = get_uploaded_hybrid_retriever()
+
+            candidates = hybrid_retriever.search(
+                query=question,
+                top_k=10,
+                candidate_k=10,
+                document_ids=document_ids
+            )
+
+        # 4. Cross-Encoder reranking
         results = reranker.rerank(
             query=question,
             documents=candidates,
             top_k=3
         )
 
-        # 3. Generate grounded answer
+        # 5. Generate grounded answer
         answer = answer_generator.generate_answer(
             question,
             results
         )
 
-        # 4. Prepare citations
+        # 6. Prepare citations
         citations = [
             Citation(
                 source=result["source"],
@@ -178,9 +650,13 @@ def chat(request: ChatRequest):
         raise
 
     except Exception:
-        logger.exception("Error while processing chat request")
+
+        logger.exception(
+            "Error while processing chat request"
+        )
 
         raise HTTPException(
             status_code=500,
             detail="SupportIQ could not process the question. Please try again."
         )
+
