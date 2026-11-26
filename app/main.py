@@ -1,4 +1,11 @@
-
+import time
+from app.services.session_memory import (
+    get_or_create_session,
+    get_recent_messages,
+    save_message,
+    rewrite_followup_query,
+    log_query,
+)
 from functools import lru_cache
 from app.services.document_registry import update_document_status
 from app.services.document_registry import (
@@ -121,14 +128,24 @@ CHUNK_SIZE = 1024 * 1024          # 1 MB
 # Request and response models
 # --------------------------------------------------
 
+MIN_RERANK_SCORE = float(os.getenv("MIN_RERANK_SCORE", "-2.0"))
+
 
 class ChatRequest(BaseModel):
     question: str = Field(
         min_length=1,
-        max_length=2000
+        max_length=2000,
     )
     document_ids: list[str] | None = None
+    session_id: str | None = None
 
+
+class WidgetChatRequest(BaseModel):
+    question: str = Field(
+        min_length=1,
+        max_length=2000,
+    )
+    session_id: str | None = None
 
 
 class Citation(BaseModel):
@@ -140,7 +157,16 @@ class Citation(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     citations: list[Citation]
+    session_id: str | None = None
+    grounded: bool = True
 
+
+class WidgetChatResponse(BaseModel):
+    session_id: str
+    company_name: str
+    answer: str
+    citations: list[Citation]
+    grounded: bool
 
 # --------------------------------------------------
 # Initialize RAG services once
@@ -558,118 +584,193 @@ def permanently_delete_document(
         )
 
 # --------------------------------------------------
-# Chat endpoint
+# Shared RAG execution helper & Chat endpoints
 # --------------------------------------------------
+
+
+def _execute_rag_turn(
+    question: str,
+    company_id: str,
+    session_id: str | None = None,
+    document_ids: list[str] | None = None,
+    use_default_policy_fallback: bool = False,
+) -> dict:
+    """Run multi-turn rewrite, tenant-scoped hybrid search, rerank cutoff, and logging."""
+    start_time = time.perf_counter()
+
+    active_session_id = get_or_create_session(session_id, company_id=company_id)
+    history = get_recent_messages(active_session_id, limit=6)
+
+    default_retriever, reranker, answer_generator = get_rag_services()
+
+    search_query = rewrite_followup_query(
+        question=question,
+        history=history,
+        client=answer_generator.client,
+        model=answer_generator.model,
+    )
+
+    if use_default_policy_fallback:
+        candidates = default_retriever.search(
+            query=search_query,
+            top_k=10,
+            candidate_k=10,
+        )
+    else:
+        candidates = get_uploaded_hybrid_retriever().search(
+            query=search_query,
+            top_k=10,
+            candidate_k=10,
+            document_ids=document_ids,
+            company_id=company_id,
+        )
+
+    reranked = reranker.rerank(
+        query=search_query,
+        documents=candidates,
+        top_k=3,
+    )
+
+    top_score = reranked[0]["rerank_score"] if reranked else None
+    qualified_results = [
+        item for item in reranked
+        if item["rerank_score"] >= MIN_RERANK_SCORE
+    ]
+
+    grounded = len(qualified_results) > 0
+    answer = answer_generator.generate_answer(
+        search_query,
+        qualified_results,
+    )
+
+    citations = [
+        Citation(
+            source=item["source"],
+            page_number=item["page_number"],
+            rerank_score=item["rerank_score"],
+        )
+        for item in qualified_results
+    ]
+
+    save_message(active_session_id, role="user", content=question)
+    save_message(
+        active_session_id,
+        role="assistant",
+        content=answer,
+        citations=[c.model_dump() for c in citations],
+        top_rerank_score=top_score,
+    )
+
+    latency_ms = (time.perf_counter() - start_time) * 1000
+    log_query(
+        company_id=company_id,
+        session_id=active_session_id,
+        question=question,
+        rewritten_question=search_query,
+        top_rerank_score=top_score,
+        was_answered=grounded,
+        latency_ms=latency_ms,
+    )
+
+    return {
+        "session_id": active_session_id,
+        "answer": answer,
+        "citations": citations,
+        "grounded": grounded,
+    }
 
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest):
-
     question = request.question.strip()
-
     if not question:
         raise HTTPException(
             status_code=422,
-            detail="Question cannot be empty or whitespace."
+            detail="Question cannot be empty or whitespace.",
         )
 
     document_ids = request.document_ids
-
-    # Reject an explicitly empty document selection
     if document_ids is not None and not document_ids:
         raise HTTPException(
             status_code=422,
-            detail="Select at least one document."
+            detail="Select at least one document.",
         )
 
     try:
-
-        # 1. Validate selected uploaded documents
         if document_ids is not None:
-
             for document_id in document_ids:
-
-                document = get_document(document_id)
-
+                document = get_document(document_id, company_id=DEFAULT_COMPANY_ID)
                 if document is None:
                     raise HTTPException(
                         status_code=404,
-                        detail=f"Document not found: {document_id}"
+                        detail=f"Document not found: {document_id}",
                     )
-
                 if document.get("status") != "processed":
                     raise HTTPException(
                         status_code=409,
-                        detail=f"Document is not ready: {document_id}"
+                        detail=f"Document is not ready: {document_id}",
                     )
-
-        # 2. Initialize shared RAG services
-        _, reranker, answer_generator = get_rag_services()
-
-        # 3. Choose the retrieval pipeline
-        if document_ids is None:
-
-            # Original Portronics retrieval
-            hybrid_retriever = get_rag_services()[0]
-
-            candidates = hybrid_retriever.search(
-                query=question,
-                top_k=10,
-                candidate_k=10
-            )
-
+            use_fallback = False
         else:
+            processed_docs = [
+                d for d in list_documents(company_id=DEFAULT_COMPANY_ID)
+                if d.get("status") == "processed"
+            ]
+            use_fallback = len(processed_docs) == 0
 
-            # Uploaded-document retrieval
-            hybrid_retriever = get_uploaded_hybrid_retriever()
-
-            candidates = hybrid_retriever.search(
-                query=question,
-                top_k=10,
-                candidate_k=10,
-                document_ids=document_ids
-            )
-
-        # 4. Cross-Encoder reranking
-        results = reranker.rerank(
-            query=question,
-            documents=candidates,
-            top_k=3
+        turn = _execute_rag_turn(
+            question=question,
+            company_id=DEFAULT_COMPANY_ID,
+            session_id=request.session_id,
+            document_ids=document_ids,
+            use_default_policy_fallback=use_fallback,
         )
-
-        # 5. Generate grounded answer
-        answer = answer_generator.generate_answer(
-            question,
-            results
-        )
-
-        # 6. Prepare citations
-        citations = [
-            Citation(
-                source=result["source"],
-                page_number=result["page_number"],
-                rerank_score=result["rerank_score"]
-            )
-            for result in results
-        ]
-
-        return ChatResponse(
-            answer=answer,
-            citations=citations
-        )
+        return ChatResponse(**turn)
 
     except HTTPException:
         raise
-
     except Exception:
-
-        logger.exception(
-            "Error while processing chat request"
-        )
-
+        logger.exception("Error while processing chat request")
         raise HTTPException(
             status_code=500,
-            detail="SupportIQ could not process the question. Please try again."
+            detail="SupportIQ could not process the question. Please try again.",
+        )
+
+
+@app.post("/widget/chat", response_model=WidgetChatResponse)
+def widget_chat(
+    request: WidgetChatRequest,
+    company: dict = Depends(verify_widget_key),
+):
+    question = request.question.strip()
+    if not question:
+        raise HTTPException(
+            status_code=422,
+            detail="Question cannot be empty or whitespace.",
+        )
+
+    try:
+        turn = _execute_rag_turn(
+            question=question,
+            company_id=company["company_id"],
+            session_id=request.session_id,
+            document_ids=None,
+            use_default_policy_fallback=False,
+        )
+        return WidgetChatResponse(
+            company_name=company["name"],
+            **turn,
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception(
+            "Error while processing widget chat for company %s",
+            company["company_id"],
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="SupportIQ could not process the question. Please try again.",
         )
 
 class CreateCompanyRequest(BaseModel):

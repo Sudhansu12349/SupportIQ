@@ -1,4 +1,3 @@
-
 import re
 from rank_bm25 import BM25Okapi
 
@@ -6,7 +5,6 @@ from rank_bm25 import BM25Okapi
 class BM25Retriever:
     """Retrieve relevant document chunks using dynamic BM25 search."""
 
-    
     def __init__(self, chunks: list[dict] | None = None):
         self.chunks = []
         self.bm25 = None
@@ -24,7 +22,6 @@ class BM25Retriever:
 
     def add_chunks(self, new_chunks: list[dict]) -> None:
         """Add new chunks and rebuild the BM25 index."""
-
         if not new_chunks:
             return
 
@@ -41,10 +38,10 @@ class BM25Retriever:
         self,
         query: str,
         top_k: int = 3,
-        document_ids: list[str] | None = None
+        document_ids: list[str] | None = None,
+        company_id: str | None = None,
     ) -> list[dict]:
-        """Retrieve relevant chunks, optionally filtered by document IDs."""
-
+        """Retrieve relevant chunks, optionally filtered by company and document IDs."""
         if not query or not query.strip():
             raise ValueError("Query cannot be empty.")
 
@@ -64,13 +61,15 @@ class BM25Retriever:
         results = []
 
         for index, score in enumerate(scores):
-
             if score <= 0:
                 continue
 
             chunk = self.chunks[index]
 
-            # Optional document filtering
+            if company_id is not None:
+                if chunk.get("company_id", "comp_default") != company_id:
+                    continue
+
             if document_ids is not None:
                 if chunk.get("document_id") not in document_ids:
                     continue
@@ -82,7 +81,7 @@ class BM25Retriever:
 
         results.sort(
             key=lambda item: item["bm25_score"],
-            reverse=True
+            reverse=True,
         )
 
         return results[:top_k]
