@@ -1,102 +1,162 @@
-
-import json
-from pathlib import Path
-from datetime import datetime, timezone
-
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-
-METADATA_PATH = (
-    PROJECT_ROOT
-    / "app"
-    / "data"
-    / "document_metadata.json"
+from app.services.database import (
+    DEFAULT_COMPANY_ID,
+    get_connection,
+    utc_now_iso,
 )
 
 
-def load_documents():
-
-    if not METADATA_PATH.exists():
-        return {}
-
-    with METADATA_PATH.open("r", encoding="utf-8") as file:
-        return json.load(file)
-
-
-def save_documents(documents):
-
-    METADATA_PATH.parent.mkdir(
-        parents=True,
-        exist_ok=True
-    )
-
-    with METADATA_PATH.open("w", encoding="utf-8") as file:
-        json.dump(
-            documents,
-            file,
-            indent=4
-        )
+def _row_to_dict(row) -> dict | None:
+    if row is None:
+        return None
+    data = dict(row)
+    # Alias created_at as uploaded_at so existing frontend normalizers work seamlessly
+    data["uploaded_at"] = data["created_at"]
+    return data
 
 
 def register_document(
-    document_id,
-    original_filename,
-    saved_filename,
-    file_size
-):
-
-    documents = load_documents()
-
-    metadata = {
-        "document_id": document_id,
-        "original_filename": original_filename,
-        "saved_filename": saved_filename,
-        "file_size": file_size,
-        "uploaded_at": datetime.now(timezone.utc).isoformat(),
-        "status": "uploaded"
-    }
-
-    documents[document_id] = metadata
-
-    save_documents(documents)
-
-    return metadata
-
-
-def get_document(document_id):
-
-    documents = load_documents()
-
-    return documents.get(document_id)
-
-
-def list_documents():
-
-    documents = load_documents()
-
-    return list(documents.values())
+    document_id: str,
+    original_filename: str,
+    saved_filename: str,
+    file_size: int,
+    company_id: str = DEFAULT_COMPANY_ID,
+) -> dict:
+    created_at = utc_now_iso()
+    conn = get_connection()
+    try:
+        with conn:
+            conn.execute(
+                """
+                INSERT INTO documents (
+                    document_id,
+                    company_id,
+                    original_filename,
+                    saved_filename,
+                    file_size,
+                    status,
+                    created_at
+                ) VALUES (?, ?, ?, ?, ?, 'uploaded', ?)
+                """,
+                (
+                    document_id,
+                    company_id,
+                    original_filename,
+                    saved_filename,
+                    file_size,
+                    created_at,
+                ),
+            )
+        return get_document(document_id, company_id=company_id)
+    finally:
+        conn.close()
 
 
-def update_document_status(document_id, status):
+def update_document_status(
+    document_id: str,
+    status: str,
+    total_pages: int | None = None,
+    total_chunks: int | None = None,
+) -> dict | None:
+    conn = get_connection()
+    try:
+        with conn:
+            if total_pages is not None and total_chunks is not None:
+                conn.execute(
+                    """
+                    UPDATE documents
+                    SET status = ?, total_pages = ?, total_chunks = ?
+                    WHERE document_id = ?
+                    """,
+                    (status, total_pages, total_chunks, document_id),
+                )
+            else:
+                conn.execute(
+                    """
+                    UPDATE documents
+                    SET status = ?
+                    WHERE document_id = ?
+                    """,
+                    (status, document_id),
+                )
+        return get_document(document_id)
+    finally:
+        conn.close()
 
-    documents = load_documents()
 
-    if document_id not in documents:
-        return None
+def list_documents(company_id: str | None = None) -> list[dict]:
+    conn = get_connection()
+    try:
+        if company_id:
+            rows = conn.execute(
+                """
+                SELECT * FROM documents
+                WHERE company_id = ?
+                ORDER BY created_at DESC
+                """,
+                (company_id,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT * FROM documents
+                ORDER BY created_at DESC
+                """
+            ).fetchall()
+        return [_row_to_dict(row) for row in rows]
+    finally:
+        conn.close()
 
-    documents[document_id]["status"] = status
 
-    save_documents(documents)
+def get_document(
+    document_id: str,
+    company_id: str | None = None,
+) -> dict | None:
+    conn = get_connection()
+    try:
+        if company_id:
+            row = conn.execute(
+                """
+                SELECT * FROM documents
+                WHERE document_id = ? AND company_id = ?
+                """,
+                (document_id, company_id),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                """
+                SELECT * FROM documents
+                WHERE document_id = ?
+                """,
+                (document_id,),
+            ).fetchone()
+        return _row_to_dict(row)
+    finally:
+        conn.close()
 
-    return documents[document_id]
 
-def delete_document(document_id):
-    documents = load_documents()
-
-    if document_id not in documents:
-        return None
-
-    deleted_document = documents.pop(document_id)
-    save_documents(documents)
-
-    return deleted_document
+def delete_document(
+    document_id: str,
+    company_id: str | None = None,
+) -> bool:
+    conn = get_connection()
+    try:
+        with conn:
+            if company_id:
+                cursor = conn.execute(
+                    """
+                    DELETE FROM documents
+                    WHERE document_id = ? AND company_id = ?
+                    """,
+                    (document_id, company_id),
+                )
+            else:
+                cursor = conn.execute(
+                    """
+                    DELETE FROM documents
+                    WHERE document_id = ?
+                    """,
+                    (document_id,),
+                )
+        return cursor.rowcount > 0
+    finally:
+        conn.close()

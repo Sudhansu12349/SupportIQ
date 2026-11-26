@@ -21,7 +21,7 @@ class AnswerGenerator:
             )
 
         self.client = OpenAI(api_key=api_key)
-        self.model = os.getenv("OPENAI_MODEL", "gpt-5.5")
+        self.model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 
     def generate_answer(
         self,

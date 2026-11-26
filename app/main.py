@@ -7,6 +7,15 @@ from app.services.document_registry import (
     get_document,
     delete_document
 )
+from app.services.database import DEFAULT_COMPANY_ID
+from app.services.auth import (
+    create_company,
+    list_companies,
+    set_company_active_status,
+    verify_platform_admin,
+    verify_company_admin,
+    verify_widget_key,
+)
 from pathlib import Path
 from uuid import uuid4
 import logging
@@ -345,7 +354,8 @@ async def upload_document(file: UploadFile = File(...)):
                 file_size=total_size
         )
        # 8. Extract PDF pages
-        update_document_status(document_id, "processing")
+        update_document_status(document_id, "processing",total_pages=len(pages),
+            total_chunks=len(chunks))
 
         pages = extract_pages(str(file_path))
 
@@ -363,8 +373,10 @@ async def upload_document(file: UploadFile = File(...)):
        # Generate document-specific chunks
         chunks = chunk_pages(
             pages,
-            document_id=document_id
-        )
+            document_id=document_id)
+        for chunk_item in chunks:
+            chunk_item["company_id"] = DEFAULT_COMPANY_ID
+        
 
         logger.info(
          "Generated %d chunks from %s",
@@ -660,3 +672,207 @@ def chat(request: ChatRequest):
             detail="SupportIQ could not process the question. Please try again."
         )
 
+class CreateCompanyRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+
+
+class CompanyStatusRequest(BaseModel):
+    is_active: bool
+
+
+# --------------------------------------------------
+# Shared PDF ingestion helper (Company-Scoped)
+# --------------------------------------------------
+
+
+async def _ingest_company_pdf(file: UploadFile, company_id: str) -> dict:
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Filename is required.")
+
+    if Path(file.filename).suffix.lower() != ".pdf":
+        raise HTTPException(status_code=400, detail="Only PDF files are allowed.")
+
+    document_id = str(uuid4())
+    saved_filename = f"{document_id}.pdf"
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    file_path = UPLOAD_DIR / saved_filename
+    total_size = 0
+
+    try:
+        first_chunk = await file.read(CHUNK_SIZE)
+        if not first_chunk.startswith(b"%PDF-"):
+            raise HTTPException(status_code=400, detail="Invalid PDF file.")
+
+        with file_path.open("wb") as buffer:
+            chunk = first_chunk
+            while chunk:
+                total_size += len(chunk)
+                if total_size > MAX_FILE_SIZE:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="File size exceeds the 10 MB limit.",
+                    )
+                buffer.write(chunk)
+                chunk = await file.read(CHUNK_SIZE)
+
+        metadata = register_document(
+            document_id=document_id,
+            original_filename=file.filename,
+            saved_filename=saved_filename,
+            file_size=total_size,
+            company_id=company_id,
+        )
+
+        update_document_status(document_id, "processing")
+        pages = extract_pages(str(file_path))
+
+        for page in pages:
+            page["source"] = file.filename
+
+        chunks = chunk_pages(pages, document_id=document_id)
+        for chunk_item in chunks:
+            chunk_item["company_id"] = company_id
+
+        get_uploaded_vector_store().add_chunks(chunks)
+
+        if get_uploaded_bm25_retriever.cache_info().currsize > 0:
+            get_uploaded_bm25_retriever().add_chunks(chunks)
+
+        update_document_status(
+            document_id,
+            "processed",
+            total_pages=len(pages),
+            total_chunks=len(chunks),
+        )
+
+        return {
+            **metadata,
+            "total_pages": len(pages),
+            "total_chunks": len(chunks),
+            "status": "processed",
+            "message": "PDF uploaded and indexed for company workspace.",
+        }
+
+    except HTTPException:
+        file_path.unlink(missing_ok=True)
+        raise
+    except OSError:
+        file_path.unlink(missing_ok=True)
+        logger.exception("Failed to save uploaded document")
+        raise HTTPException(status_code=500, detail="Could not save the uploaded document.")
+    except Exception:
+        file_path.unlink(missing_ok=True)
+        update_document_status(document_id, "failed")
+        logger.exception("Document processing failed: %s", document_id)
+        raise HTTPException(status_code=500, detail="Document processing failed.")
+    finally:
+        await file.close()
+
+
+# --------------------------------------------------
+# Tier 1: Platform Super-Admin Endpoints
+# --------------------------------------------------
+
+
+@app.post("/platform/companies", status_code=201)
+def register_new_company(
+    request: CreateCompanyRequest,
+    _: bool = Depends(verify_platform_admin),
+):
+    try:
+        company = create_company(request.name)
+        logger.info("Registered new company: %s (%s)", company["name"], company["company_id"])
+        return company
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.get("/platform/companies")
+def get_all_companies(
+    _: bool = Depends(verify_platform_admin),
+):
+    companies = list_companies()
+    return {
+        "total_companies": len(companies),
+        "companies": companies,
+    }
+
+
+@app.patch("/platform/companies/{company_id}/status")
+def update_company_status(
+    company_id: str,
+    request: CompanyStatusRequest,
+    _: bool = Depends(verify_platform_admin),
+):
+    if company_id == DEFAULT_COMPANY_ID:
+        raise HTTPException(status_code=400, detail="Cannot suspend the default workspace.")
+
+    updated = set_company_active_status(company_id, request.is_active)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Company not found.")
+
+    return updated
+
+
+# --------------------------------------------------
+# Tier 2: Company Admin Document Endpoints
+# --------------------------------------------------
+
+
+@app.post("/company/documents/upload", status_code=201)
+async def upload_company_document(
+    file: UploadFile = File(...),
+    company: dict = Depends(verify_company_admin),
+):
+    return await _ingest_company_pdf(file, company_id=company["company_id"])
+
+
+@app.get("/company/documents")
+def list_company_documents(
+    company: dict = Depends(verify_company_admin),
+):
+    documents = list_documents(company_id=company["company_id"])
+    return {
+        "company_id": company["company_id"],
+        "company_name": company["name"],
+        "total_documents": len(documents),
+        "documents": documents,
+    }
+
+
+@app.delete("/company/documents/{document_id}")
+def delete_company_document(
+    document_id: str,
+    company: dict = Depends(verify_company_admin),
+):
+    document = get_document(document_id, company_id=company["company_id"])
+    if document is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Document not found in your company workspace.",
+        )
+
+    saved_filename = document.get("saved_filename")
+    if not saved_filename or Path(saved_filename).name != saved_filename:
+        raise HTTPException(status_code=500, detail="Invalid document storage metadata.")
+
+    file_path = (UPLOAD_DIR / saved_filename).resolve()
+    if file_path.parent != UPLOAD_DIR.resolve():
+        raise HTTPException(status_code=400, detail="Invalid document path.")
+
+    try:
+        get_uploaded_vector_store().delete_by_document_id(document_id)
+        file_path.unlink(missing_ok=True)
+        delete_document(document_id, company_id=company["company_id"])
+
+        get_uploaded_bm25_retriever.cache_clear()
+        get_uploaded_hybrid_retriever.cache_clear()
+
+        return {
+            "status": "deleted",
+            "document_id": document_id,
+            "message": "Document permanently deleted from company workspace.",
+        }
+    except Exception:
+        logger.exception("Failed to delete company document: %s", document_id)
+        raise HTTPException(status_code=500, detail="Document deletion failed.")
