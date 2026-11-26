@@ -99,6 +99,22 @@ def _initialize_schema(conn: sqlite3.Connection) -> None:
 
             CREATE INDEX IF NOT EXISTS idx_query_logs_company_created
                 ON query_logs(company_id, created_at);
+
+            CREATE TABLE IF NOT EXISTS support_tickets (
+                ticket_id TEXT PRIMARY KEY,
+                company_id TEXT NOT NULL,
+                session_id TEXT,
+                customer_email TEXT,
+                summary TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'open',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                FOREIGN KEY (company_id) REFERENCES companies(company_id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_tickets_company_status
+                ON support_tickets(company_id, status);
+
             """
         )
 

@@ -1,3 +1,10 @@
+from app.services.analytics import (
+    get_company_analytics,
+    get_platform_analytics,
+    create_escalation_ticket,
+    list_company_tickets,
+    update_ticket_status,
+)
 import time
 from app.services.session_memory import (
     get_or_create_session,
@@ -977,3 +984,92 @@ def delete_company_document(
     except Exception:
         logger.exception("Failed to delete company document: %s", document_id)
         raise HTTPException(status_code=500, detail="Document deletion failed.")
+
+# --------------------------------------------------
+# Phase 3: Escalation Tickets & Dual-Level Analytics
+# --------------------------------------------------
+
+
+class EscalateTicketRequest(BaseModel):
+    session_id: str | None = None
+    customer_email: str | None = Field(default=None, max_length=254)
+    issue_note: str | None = Field(default=None, max_length=1000)
+
+
+class TicketStatusRequest(BaseModel):
+    status: str
+
+
+@app.post("/widget/escalate", status_code=201)
+def escalate_widget_chat(
+    request: EscalateTicketRequest,
+    company: dict = Depends(verify_widget_key),
+):
+    """Allow an end-user on a company's website to escalate an unresolved chat."""
+    _, _, answer_generator = get_rag_services()
+    try:
+        return create_escalation_ticket(
+            company_id=company["company_id"],
+            session_id=request.session_id,
+            customer_email=request.customer_email,
+            issue_note=request.issue_note,
+            client=answer_generator.client,
+            model=answer_generator.model,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except Exception:
+        logger.exception("Failed to create escalation ticket")
+        raise HTTPException(status_code=500, detail="Could not create support ticket.")
+
+
+@app.get("/company/analytics")
+def company_analytics(
+    company: dict = Depends(verify_company_admin),
+):
+    """Return live query trends, groundedness rate, and knowledge gaps for one company."""
+    return get_company_analytics(company["company_id"])
+
+
+@app.get("/company/tickets")
+def company_tickets(
+    status: str | None = None,
+    company: dict = Depends(verify_company_admin),
+):
+    """List customer escalation tickets for the authenticated company."""
+    tickets = list_company_tickets(company["company_id"], status=status)
+    return {
+        "company_id": company["company_id"],
+        "total_tickets": len(tickets),
+        "tickets": tickets,
+    }
+
+
+@app.patch("/company/tickets/{ticket_id}")
+def patch_company_ticket(
+    ticket_id: str,
+    request: TicketStatusRequest,
+    company: dict = Depends(verify_company_admin),
+):
+    """Mark a company support ticket as 'resolved' or 'open'."""
+    try:
+        updated = update_ticket_status(
+            ticket_id=ticket_id,
+            company_id=company["company_id"],
+            status=request.status,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Ticket not found.")
+
+    return updated
+
+
+@app.get("/platform/analytics")
+def platform_analytics(
+    _: bool = Depends(verify_platform_admin),
+):
+    """Return global cross-company analytics for the SupportIQ Super-Admin."""
+    return get_platform_analytics()
