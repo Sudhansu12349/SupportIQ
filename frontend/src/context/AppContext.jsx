@@ -1,17 +1,38 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import api, { fetchDocuments, uploadDocument, errorMessage } from '../api';
+import api, {
+  fetchDocuments,
+  uploadDocument,
+  fetchCompanyAnalytics,
+  fetchCompanyTickets,
+  updateCompanyTicketStatus,
+  getStoredKeys,
+  setStoredKey,
+  errorMessage,
+} from '../api';
 import { normalizeDocuments } from '../utils/normalizers';
 import { INITIAL_RECENT_QUERIES } from '../utils/mockData';
 
 const AppContext = createContext(null);
 
+function detectInitialPage() {
+  const path = window.location.pathname.toLowerCase();
+  if (path.startsWith('/widget')) return 'widget';
+  if (path.startsWith('/super-admin')) return 'super-admin';
+  if (path.startsWith('/admin')) return 'dashboard';
+  return 'landing';
+}
+
 export function AppProvider({ children }) {
-  const [activePage, setActivePage] = useState('landing');
+  const [activePage, setActivePageState] = useState(detectInitialPage);
+  const [authKeys, setAuthKeys] = useState(getStoredKeys);
+
   const [documents, setDocuments] = useState([]);
   const [docsLoading, setDocsLoading] = useState(false);
   const [docsError, setDocsError] = useState(null);
   const [backendHealthy, setBackendHealthy] = useState(null);
 
+  const [companyAnalytics, setCompanyAnalytics] = useState(null);
+  const [companyTickets, setCompanyTickets] = useState([]);
   const [recentQueries, setRecentQueries] = useState(INITIAL_RECENT_QUERIES);
   const [totalQueriesCount, setTotalQueriesCount] = useState(324);
 
@@ -24,6 +45,24 @@ export function AppProvider({ children }) {
     setTimeout(() => {
       setToast((prev) => (prev?.message === message ? null : prev));
     }, 3800);
+  }, []);
+
+  const setActivePage = useCallback((page) => {
+    setActivePageState(page);
+    if (page === 'widget') {
+      window.history.replaceState({}, '', '/widget' + window.location.search);
+    } else if (page === 'super-admin') {
+      window.history.replaceState({}, '', '/super-admin');
+    } else if (page === 'landing') {
+      window.history.replaceState({}, '', '/');
+    } else if (window.location.pathname === '/widget' || window.location.pathname === '/super-admin') {
+      window.history.replaceState({}, '', '/');
+    }
+  }, []);
+
+  const saveAuthKey = useCallback((type, value) => {
+    setStoredKey(type, value);
+    setAuthKeys(getStoredKeys());
   }, []);
 
   const checkBackendHealth = useCallback(async () => {
@@ -57,10 +96,47 @@ export function AppProvider({ children }) {
     [showToast]
   );
 
+  const refreshCompanyWorkspace = useCallback(
+    async (silent = true) => {
+      if (!authKeys.companyAdminKey) {
+        setCompanyAnalytics(null);
+        setCompanyTickets([]);
+        return;
+      }
+      try {
+        const [analyticsData, ticketsData] = await Promise.all([
+          fetchCompanyAnalytics(authKeys.companyAdminKey),
+          fetchCompanyTickets(null, authKeys.companyAdminKey),
+        ]);
+        setCompanyAnalytics(analyticsData);
+        setCompanyTickets(ticketsData);
+        if (typeof analyticsData?.total_queries === 'number') {
+          setTotalQueriesCount(analyticsData.total_queries);
+        }
+        if (Array.isArray(analyticsData?.recent_queries)) {
+          setRecentQueries(
+            analyticsData.recent_queries.map((q) => ({
+              id: `q-${q.id}`,
+              question: q.question,
+              timeAgo: q.timeAgo || 'Recently',
+              grounded: q.grounded,
+            }))
+          );
+        }
+      } catch (err) {
+        if (!silent) showToast(errorMessage(err), 'error');
+      }
+    },
+    [authKeys.companyAdminKey, showToast]
+  );
+
   useEffect(() => {
-    refreshDocuments(true);
     checkBackendHealth();
-  }, [refreshDocuments, checkBackendHealth]);
+    if (activePage !== 'widget') {
+      refreshDocuments(true);
+      refreshCompanyWorkspace(true);
+    }
+  }, [activePage, checkBackendHealth, refreshDocuments, refreshCompanyWorkspace]);
 
   const handleUploadDocument = useCallback(
     async (file) => {
@@ -86,6 +162,19 @@ export function AppProvider({ children }) {
     [refreshDocuments, showToast]
   );
 
+  const handleUpdateTicketStatus = useCallback(
+    async (ticketId, status) => {
+      try {
+        await updateCompanyTicketStatus(ticketId, status, authKeys.companyAdminKey);
+        showToast(`Ticket marked as ${status}.`);
+        await refreshCompanyWorkspace(true);
+      } catch (err) {
+        showToast(errorMessage(err), 'error');
+      }
+    },
+    [authKeys.companyAdminKey, refreshCompanyWorkspace, showToast]
+  );
+
   const recordQuery = useCallback((question) => {
     setTotalQueriesCount((c) => c + 1);
     setRecentQueries((prev) => [
@@ -94,27 +183,39 @@ export function AppProvider({ children }) {
     ]);
   }, []);
 
-  const openSourceViewer = useCallback((target) => {
-    setViewerTarget(target);
-    setActivePage('viewer');
-  }, []);
+  const openSourceViewer = useCallback(
+    (target) => {
+      setViewerTarget(target);
+      setActivePage('viewer');
+    },
+    [setActivePage]
+  );
 
-  const openChatWithPrompt = useCallback((question) => {
-    setPendingChatPrompt(question);
-    setActivePage('chat');
-  }, []);
+  const openChatWithPrompt = useCallback(
+    (question) => {
+      setPendingChatPrompt(question);
+      setActivePage('chat');
+    },
+    [setActivePage]
+  );
 
   return (
     <AppContext.Provider
       value={{
         activePage,
         setActivePage,
+        authKeys,
+        saveAuthKey,
         documents,
         docsLoading,
         docsError,
         backendHealthy,
         checkBackendHealth,
         refreshDocuments,
+        refreshCompanyWorkspace,
+        companyAnalytics,
+        companyTickets,
+        handleUpdateTicketStatus,
         handleUploadDocument,
         recentQueries,
         totalQueriesCount,

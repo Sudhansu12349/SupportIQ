@@ -2,7 +2,6 @@ import React from 'react';
 import { useApp } from '../context/AppContext';
 import Logo from '../components/logo';
 
-// Edit your contact details here anytime
 const CONTACT = {
   name: 'Sudhansu Raj',
   role: 'AI / Backend Engineer · Creator of SupportIQ',
@@ -10,8 +9,8 @@ const CONTACT = {
   githubUrl: 'https://github.com/Sudhansu12349',
   repoUrl: 'https://github.com/Sudhansu12349/SupportIQ',
   portfolioUrl: 'https://Sudhansu12349.github.io',
-  email: 'sudhansuraj@example.com', // Replace with your email
-  linkedinUrl: 'https://linkedin.com/in/your-handle', // Replace with your LinkedIn
+  email: 'sudhansuraj@example.com',
+  linkedinUrl: 'https://linkedin.com/in/your-handle',
 };
 
 const STEPS = [
@@ -77,7 +76,7 @@ const FEATURES = [
 ];
 
 export default function LandingPage() {
-  const { setActivePage, documents } = useApp();
+  const { setActivePage } = useApp();
 
   return (
     <div className="landing-page">
@@ -92,13 +91,13 @@ export default function LandingPage() {
 
         <div className="landing-links">
           <button type="button" className="btn btn-ghost" onClick={() => setActivePage('dashboard')}>
-            Dashboard
+            Company Admin
           </button>
-          <button type="button" className="btn btn-ghost" onClick={() => setActivePage('uploads')}>
-            Uploads ({documents.length})
+          <button type="button" className="btn btn-ghost" onClick={() => setActivePage('widget')}>
+            Customer Widget
           </button>
-          <button type="button" className="btn btn-ghost" onClick={() => setActivePage('analytics')}>
-            Analytics
+          <button type="button" className="btn btn-ghost" onClick={() => setActivePage('super-admin')}>
+            Super-Admin
           </button>
           <a href="#contact" className="btn btn-ghost">
             Contact
@@ -106,11 +105,11 @@ export default function LandingPage() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button type="button" className="btn btn-outline" onClick={() => setActivePage('dashboard')}>
-            Workspace
+          <button type="button" className="btn btn-outline" onClick={() => setActivePage('widget')}>
+            Try Widget
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => setActivePage('chat')}>
-            Launch Chat →
+          <button type="button" className="btn btn-primary" onClick={() => setActivePage('dashboard')}>
+            Open Console →
           </button>
         </div>
       </nav>
@@ -133,22 +132,30 @@ export default function LandingPage() {
             fast, context-aware answers backed by verifiable citations.
           </p>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <button
               type="button"
               className="btn btn-primary"
               style={{ padding: '13px 24px', fontSize: 15 }}
-              onClick={() => setActivePage('chat')}
+              onClick={() => setActivePage('dashboard')}
             >
-              Try SupportIQ →
+              Company Admin →
             </button>
             <button
               type="button"
               className="btn btn-outline"
-              style={{ padding: '13px 22px', fontSize: 15 }}
-              onClick={() => setActivePage('dashboard')}
+              style={{ padding: '13px 20px', fontSize: 15 }}
+              onClick={() => setActivePage('widget')}
             >
-              Open Dashboard
+              Customer Widget
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              style={{ padding: '13px 16px', fontSize: 14.5 }}
+              onClick={() => setActivePage('super-admin')}
+            >
+              Super-Admin Portal
             </button>
           </div>
         </div>
@@ -294,39 +301,19 @@ export default function LandingPage() {
           </div>
 
           <div className="contact-links">
-            <a
-              href={CONTACT.githubUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="contact-pill"
-            >
+            <a href={CONTACT.githubUrl} target="_blank" rel="noreferrer" className="contact-pill">
               GitHub
             </a>
-            <a
-              href={CONTACT.repoUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="contact-pill"
-            >
+            <a href={CONTACT.repoUrl} target="_blank" rel="noreferrer" className="contact-pill">
               SupportIQ Repo
             </a>
-            <a
-              href={CONTACT.portfolioUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="contact-pill"
-            >
+            <a href={CONTACT.portfolioUrl} target="_blank" rel="noreferrer" className="contact-pill">
               Portfolio
             </a>
             <a href={`mailto:${CONTACT.email}`} className="contact-pill">
               Email
             </a>
-            <a
-              href={CONTACT.linkedinUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="contact-pill"
-            >
+            <a href={CONTACT.linkedinUrl} target="_blank" rel="noreferrer" className="contact-pill">
               LinkedIn
             </a>
           </div>

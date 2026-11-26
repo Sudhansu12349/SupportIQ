@@ -16,24 +16,42 @@ import { QUERY_TREND_7D, QUERY_TREND_30D } from '../utils/mockData';
 export default function DashboardPage() {
   const {
     documents,
+    authKeys,
+    companyAnalytics,
     totalQueriesCount,
     recentQueries,
     backendHealthy,
     setActivePage,
     openChatWithPrompt,
     openSourceViewer,
+    showToast,
   } = useApp();
 
   const [range, setRange] = useState('7d');
   const [quickPrompt, setQuickPrompt] = useState('');
 
+  const isLiveTenant = Boolean(authKeys.companyAdminKey && companyAnalytics);
   const processedCount = documents.filter((d) => d.isReady).length;
   const totalBytes = useMemo(
     () => documents.reduce((acc, doc) => acc + (Number(doc.fileSizeBytes) || 0), 0),
     [documents]
   );
 
-  const chartData = range === '7d' ? QUERY_TREND_7D : QUERY_TREND_30D;
+  const chartData = isLiveTenant
+    ? range === '7d'
+      ? companyAnalytics.trend_7d || []
+      : companyAnalytics.trend_30d || []
+    : range === '7d'
+      ? QUERY_TREND_7D
+      : QUERY_TREND_30D;
+
+  const groundedLabel = isLiveTenant ? `${companyAnalytics.grounded_rate}%` : '92.6%';
+  const groundedDelta = isLiveTenant
+    ? `${companyAnalytics.open_tickets_count} open ticket${companyAnalytics.open_tickets_count === 1 ? '' : 's'}`
+    : 'Demo baseline';
+
+  const widgetKey = authKeys.widgetKey || 'pk_live_YOUR_WIDGET_KEY';
+  const embedSnippet = `<iframe src="${window.location.origin}/widget?key=${widgetKey}&embed=1" width="400" height="600" style="border:none;border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,0.14);"></iframe>`;
 
   const handleQuickAsk = (e) => {
     e.preventDefault();
@@ -42,13 +60,20 @@ export default function DashboardPage() {
     setQuickPrompt('');
   };
 
+  const copyEmbedCode = () => {
+    navigator.clipboard.writeText(embedSnippet);
+    showToast('Widget embed snippet copied to clipboard.');
+  };
+
   return (
     <div>
       <div className="page-header">
         <div>
           <h1 className="page-title">Dashboard</h1>
           <p className="page-subtitle">
-            Live overview of your indexed documents, RAG pipeline health, and query activity.
+            {isLiveTenant
+              ? `Live telemetry for workspace ${companyAnalytics.company_id}.`
+              : 'Demo workspace overview. Connect a Company Admin Key in Settings for live tenant telemetry.'}
           </p>
         </div>
 
@@ -65,7 +90,7 @@ export default function DashboardPage() {
               className={`live-dot ${backendHealthy ? 'pulse' : ''}`}
               style={{ background: backendHealthy === false ? '#ef4444' : '#10b981' }}
             />
-            {backendHealthy === false ? 'Backend Offline' : 'FastAPI Online'}
+            {backendHealthy === false ? 'Backend Offline' : isLiveTenant ? 'Live Tenant' : 'Demo Mode'}
           </span>
 
           <button type="button" className="btn btn-primary" onClick={() => setActivePage('uploads')}>
@@ -121,7 +146,7 @@ export default function DashboardPage() {
         <StatCard
           label="Storage Indexed"
           value={totalBytes > 0 ? formatFileSize(totalBytes) : '0 KB'}
-          delta="Live from /documents"
+          delta={isLiveTenant ? 'Scoped to company' : 'Default workspace'}
           tone="teal"
           icon={
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -135,7 +160,7 @@ export default function DashboardPage() {
         <StatCard
           label="Total Queries"
           value={totalQueriesCount}
-          delta="↑ +18% this week"
+          delta={isLiveTenant ? `Avg ${companyAnalytics.avg_latency_ms} ms` : 'Live counter'}
           tone="purple"
           icon={
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -145,9 +170,9 @@ export default function DashboardPage() {
         />
 
         <StatCard
-          label="Answer Relevance"
-          value="92.6%"
-          delta="↑ +3.4% grounded"
+          label="Grounded Rate"
+          value={groundedLabel}
+          delta={groundedDelta}
           tone="amber"
           icon={
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -162,7 +187,7 @@ export default function DashboardPage() {
       <div className="grid-2-asym" style={{ marginBottom: 20 }}>
         <div className="card">
           <div className="card-header">
-            <h2 className="card-title">Query Trend</h2>
+            <h2 className="card-title">Query Trend {isLiveTenant ? '(Live)' : ''}</h2>
             <select
               value={range}
               onChange={(e) => setRange(e.target.value)}
@@ -191,7 +216,7 @@ export default function DashboardPage() {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                 <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
                 <Tooltip
                   contentStyle={{
                     borderRadius: 10,
@@ -220,43 +245,80 @@ export default function DashboardPage() {
               type="button"
               className="btn btn-ghost"
               style={{ padding: '4px 8px', fontSize: 13, color: 'var(--brand-dark)' }}
-              onClick={() => setActivePage('chat')}
+              onClick={() => setActivePage('analytics')}
             >
-              Open Chat →
+              View Analytics →
             </button>
           </div>
 
           <div>
-            {recentQueries.slice(0, 6).map((item) => (
-              <div
-                key={item.id}
-                className="query-row"
-                onClick={() => openChatWithPrompt(item.question)}
-                title="Run this query in Chat"
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                  <svg
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="#10b981"
-                    strokeWidth="2"
-                    style={{ flexShrink: 0 }}
-                  >
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                  </svg>
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>
-                    {item.question}
-                  </span>
-                </span>
-                <span style={{ fontSize: 12, color: 'var(--text-muted)', flexShrink: 0 }}>
-                  {item.timeAgo}
-                </span>
+            {recentQueries.length === 0 ? (
+              <div style={{ padding: '16px 0', fontSize: 13.5, color: 'var(--text-secondary)' }}>
+                No queries logged yet for this company. Send a message in the Customer Widget to see live logs.
               </div>
-            ))}
+            ) : (
+              recentQueries.slice(0, 6).map((item) => (
+                <div
+                  key={item.id}
+                  className="query-row"
+                  onClick={() => openChatWithPrompt(item.question)}
+                  title="Run this query in Chat"
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <span
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        background: item.grounded === false ? '#f59e0b' : '#10b981',
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>
+                      {item.question}
+                    </span>
+                  </span>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)', flexShrink: 0 }}>
+                    {item.timeAgo}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
         </div>
+      </div>
+
+      {/* Website Widget Embed Snippet Card */}
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">Website Widget Embed Code</h2>
+            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
+              Paste this iframe into any client website to embed their isolated SupportIQ assistant.
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className="btn btn-outline" onClick={() => setActivePage('widget')}>
+              Preview Widget
+            </button>
+            <button type="button" className="btn btn-primary" onClick={copyEmbedCode}>
+              Copy Snippet
+            </button>
+          </div>
+        </div>
+        <pre
+          style={{
+            margin: 0,
+            padding: '12px 14px',
+            borderRadius: 10,
+            background: '#0f172a',
+            color: '#e2e8f0',
+            fontSize: 12.5,
+            overflowX: 'auto',
+          }}
+        >
+          {embedSnippet}
+        </pre>
       </div>
 
       {/* Live Library Snapshot */}
