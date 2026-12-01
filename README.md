@@ -4,6 +4,24 @@
 
 Built with **FastAPI**, **React (Vite)**, **ChromaDB**, **hybrid retrieval (Vector + BM25 + Reranker)**, **local embeddings (`sentence-transformers`)**, and **Google Gemini (`google-genai`)**, SupportIQ separates platform governance, company workspaces, and public customer widgets with strict tenant isolation, groundedness enforcement, and automated human ticket escalation.
 
+## Screenshots
+
+### 1. Landing Page
+![SupportIQ Landing Page](app/screenshots/landing-page.png)
+
+### 2. Super-Admin Portal (Tenant Provisioning)
+![Super-Admin Portal](app/screenshots/super-admin-page.png)
+
+### 3. Company Workspace (Knowledge Base & Policy Upload)
+![Company Workspace](app/screenshots/company-workspace.png)
+
+### 4. Customer Support Chat Widget (Grounded RAG Answers & Citations)
+![Customer Support Widget](app/screenshots/chat-widget.png)
+
+### 5. Analytics & Support Tickets
+![Analytics and Tickets](app/screenshots/analytics-tickets.png)
+
+
 ## 🏛️ 3-Tier Multi-Tenant Architecture
 
 SupportIQ is designed around a **3-tier SaaS architecture** that cleanly separates platform-level governance, tenant-level knowledge management, and end-user customer interactions. Each tier operates with its own authentication scope so no tenant can ever access another company's documents, analytics, or tickets.
