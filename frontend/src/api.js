@@ -82,7 +82,11 @@ export async function askQuestion(question, documentIds = [], sessionId = null) 
   if (sessionId) {
     payload.session_id = sessionId;
   }
-  const { data } = await api.post('/chat', payload);
+
+  const headers = companyHeaders();
+  const endpoint = headers['X-Company-Admin-Key'] ? '/company/chat' : '/chat';
+
+  const { data } = await api.post(endpoint, payload, { headers });
   return data;
 }
 

@@ -30,6 +30,7 @@ frozenlist==1.8.0
 fsspec==2026.9.0
 googleapis-common-protos==1.76.0
 grpcio==1.85.1
+gemini-genai
 h11==0.16.0
 hf-xet==1.7.0
 httpcore==1.0.9

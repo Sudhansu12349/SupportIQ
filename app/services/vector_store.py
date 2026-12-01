@@ -165,3 +165,9 @@ class VectorStore:
         self.vector_store.delete(
             where={"document_id": document_id}
         )
+    def delete_by_company_id(self, company_id: str) -> None:
+        """Permanently delete all chunks belonging to a company."""
+        self.vector_store.delete(
+            where={"company_id": company_id}
+        )
+    

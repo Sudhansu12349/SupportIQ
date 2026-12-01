@@ -15,18 +15,24 @@ const SUGGESTED_QUESTIONS = [
 export default function ChatPage() {
   const {
     documents,
+    authKeys,
+    companyAnalytics,
     handleUploadDocument,
     recordQuery,
+    refreshCompanyWorkspace,
     pendingChatPrompt,
     setPendingChatPrompt,
     showToast,
   } = useApp();
+
+  const isLiveTenant = Boolean(authKeys.companyAdminKey);
 
   const [selectedDocIds, setSelectedDocIds] = useState([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerSearch, setPickerSearch] = useState('');
   const [uploadingInChat, setUploadingInChat] = useState(false);
 
+  const [sessionId, setSessionId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -42,6 +48,13 @@ export default function ChatPage() {
   useEffect(() => {
     scrollToBottom();
   }, [messages, sending, scrollToBottom]);
+
+  // Reset chat state whenever the active company admin key changes
+  useEffect(() => {
+    setSelectedDocIds([]);
+    setSessionId(null);
+    setMessages([]);
+  }, [authKeys.companyAdminKey]);
 
   const handleFreshUpload = async (fileList) => {
     const file = fileList?.[0];
@@ -92,7 +105,11 @@ export default function ChatPage() {
     recordQuery(question);
 
     try {
-      const response = await askQuestion(question, selectedDocIds);
+      const response = await askQuestion(question, selectedDocIds, sessionId);
+      if (response?.session_id) {
+        setSessionId(response.session_id);
+      }
+
       const { answer, sources } = normalizeChatResponse(response);
 
       setMessages((prev) => [
@@ -105,6 +122,10 @@ export default function ChatPage() {
           animate: true,
         },
       ]);
+
+      if (isLiveTenant) {
+        refreshCompanyWorkspace(true);
+      }
     } catch (err) {
       setMessages((prev) => [
         ...prev,
@@ -131,6 +152,11 @@ export default function ChatPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingChatPrompt]);
 
+  const handleResetChat = () => {
+    setMessages([]);
+    setSessionId(null);
+  };
+
   const selectedDocs = documents.filter((d) => selectedDocIds.includes(d.id));
 
   const toggleDocSelection = (docId) => {
@@ -155,20 +181,35 @@ export default function ChatPage() {
 
       <div className="page-header" style={{ marginBottom: 14 }}>
         <div>
-          <h1 className="page-title">Chat with Your Documents</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <h1 className="page-title">Admin Chat Playground</h1>
+            <span
+              className="badge"
+              style={{
+                background: isLiveTenant ? '#d1fae5' : '#f1f5f9',
+                color: isLiveTenant ? '#047857' : '#475569',
+                fontSize: 12,
+                padding: '4px 10px',
+              }}
+            >
+              {isLiveTenant
+                ? `Workspace: ${companyAnalytics?.company_id || 'Active Company'}`
+                : 'Demo Workspace (comp_default)'}
+            </span>
+          </div>
           <p className="page-subtitle">
-            Select existing PDFs or upload a fresh document directly below to get cited answers.
+            Test your company&apos;s uploaded PDFs, inspect page citations, or upload drafts inline.
           </p>
         </div>
 
-        {messages.length > 0 && (
+        {(messages.length > 0 || sessionId) && (
           <button
             type="button"
             className="btn btn-outline"
             style={{ fontSize: 13 }}
-            onClick={() => setMessages([])}
+            onClick={handleResetChat}
           >
-            Clear Chat
+            New Chat
           </button>
         )}
       </div>
@@ -177,7 +218,9 @@ export default function ChatPage() {
       <div className="active-docs-bar">
         {selectedDocs.length === 0 ? (
           <span className="badge badge-green" style={{ padding: '6px 12px' }}>
-            Default Policy Active (Portronics Policy)
+            {isLiveTenant
+              ? `Searching All Company PDFs (${documents.length})`
+              : 'Default Policy Active (Demo Mode)'}
           </span>
         ) : (
           selectedDocs.map((doc) => (
@@ -227,11 +270,12 @@ export default function ChatPage() {
         {messages.length === 0 ? (
           <div className="card" style={{ margin: 'auto', maxWidth: 640, textAlign: 'center', padding: 34 }}>
             <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>
-              Ask SupportIQ Anything
+              Test Your Knowledge Base
             </h3>
             <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', marginBottom: 20 }}>
-              Attach a fresh PDF right here, pick from your uploaded library, or ask directly against
-              the default policy document.
+              {isLiveTenant
+                ? 'Queries here search only your active company workspace and support multi-turn follow-ups.'
+                : 'Attach a fresh PDF right here, pick from your uploaded library, or ask directly against the default policy.'}
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
               {SUGGESTED_QUESTIONS.map((q) => (
@@ -296,7 +340,7 @@ export default function ChatPage() {
           placeholder={
             uploadingInChat
               ? 'Uploading & indexing your PDF...'
-              : 'Ask a question about your selected PDFs...'
+              : 'Ask a question about your company documents...'
           }
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -356,7 +400,7 @@ export default function ChatPage() {
             <div style={{ maxHeight: 280, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
               {filteredPickerDocs.length === 0 ? (
                 <div style={{ padding: 18, textAlign: 'center', color: 'var(--text-secondary)', fontSize: 13.5 }}>
-                  No documents found. Click “+ New PDF” to upload one right now.
+                  No documents found. Click &ldquo;+ New PDF&rdquo; to upload one.
                 </div>
               ) : (
                 filteredPickerDocs.map((doc) => {
@@ -369,10 +413,10 @@ export default function ChatPage() {
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: 10,
-                        padding: '9px 11px',
+                        padding: '9px 12px',
                         borderRadius: 9,
-                        border: `1px solid ${checked ? 'var(--brand-primary)' : 'var(--border-subtle)'}`,
-                        background: checked ? 'var(--emerald-50)' : '#ffffff',
+                        border: `1px solid ${checked ? '#10b981' : '#e2e8f0'}`,
+                        background: checked ? '#ecfdf5' : '#ffffff',
                         cursor: 'pointer',
                         fontSize: 13.5,
                       }}
@@ -383,7 +427,7 @@ export default function ChatPage() {
                           checked={checked}
                           onChange={() => toggleDocSelection(doc.id)}
                         />
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {doc.name}
                         </span>
                       </span>
@@ -396,20 +440,20 @@ export default function ChatPage() {
               )}
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 14 }}>
               <button
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => setSelectedDocIds([])}
               >
-                Use Default Policy
+                Use All PDFs
               </button>
               <button
                 type="button"
                 className="btn btn-primary"
                 onClick={() => setPickerOpen(false)}
               >
-                Done ({selectedDocIds.length})
+                Done ({selectedDocIds.length || 'All'})
               </button>
             </div>
           </div>

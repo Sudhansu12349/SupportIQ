@@ -4,11 +4,13 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: '0.0.0.0',
-    port: 5173,
     proxy: {
-      '/documents': 'http://localhost:8000',
-      '/chat': 'http://localhost:8000',
+      '/platform': 'http://127.0.0.1:8000',
+      '/company': 'http://127.0.0.1:8000',
+      '/widget': 'http://127.0.0.1:8000',
+      '/chat': 'http://127.0.0.1:8000',
+      '/documents': 'http://127.0.0.1:8000',
+      '/health': 'http://127.0.0.1:8000',
     },
   },
 });

@@ -42,3 +42,6 @@ vector_store/
 chroma_db/
 
 app/data/uploads/
+
+# Local test keys (do not commit)
+app/data/confidential_keys.txt

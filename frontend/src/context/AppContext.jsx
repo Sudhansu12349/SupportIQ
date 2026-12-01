@@ -10,9 +10,9 @@ import api, {
   errorMessage,
 } from '../api';
 import { normalizeDocuments } from '../utils/normalizers';
-import { INITIAL_RECENT_QUERIES } from '../utils/mockData';
 
 const AppContext = createContext(null);
+const COMPANY_NAME_STORAGE_KEY = 'supportiq_active_company_name';
 
 function detectInitialPage() {
   const path = window.location.pathname.toLowerCase();
@@ -25,6 +25,13 @@ function detectInitialPage() {
 export function AppProvider({ children }) {
   const [activePage, setActivePageState] = useState(detectInitialPage);
   const [authKeys, setAuthKeys] = useState(getStoredKeys);
+  const [activeCompanyName, setActiveCompanyNameState] = useState(() => {
+    try {
+      return localStorage.getItem(COMPANY_NAME_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
 
   const [documents, setDocuments] = useState([]);
   const [docsLoading, setDocsLoading] = useState(false);
@@ -33,8 +40,9 @@ export function AppProvider({ children }) {
 
   const [companyAnalytics, setCompanyAnalytics] = useState(null);
   const [companyTickets, setCompanyTickets] = useState([]);
-  const [recentQueries, setRecentQueries] = useState(INITIAL_RECENT_QUERIES);
-  const [totalQueriesCount, setTotalQueriesCount] = useState(324);
+  const [analyticsError, setAnalyticsError] = useState(null);
+  const [recentQueries, setRecentQueries] = useState([]);
+  const [totalQueriesCount, setTotalQueriesCount] = useState(0);
 
   const [viewerTarget, setViewerTarget] = useState(null);
   const [pendingChatPrompt, setPendingChatPrompt] = useState('');
@@ -47,13 +55,27 @@ export function AppProvider({ children }) {
     }, 3800);
   }, []);
 
+  const setActiveCompanyName = useCallback((name) => {
+    const trimmed = (name || '').trim();
+    setActiveCompanyNameState(trimmed);
+    try {
+      if (trimmed) {
+        localStorage.setItem(COMPANY_NAME_STORAGE_KEY, trimmed);
+      } else {
+        localStorage.removeItem(COMPANY_NAME_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, []);
+
   const setActivePage = useCallback((page) => {
     setActivePageState(page);
     if (page === 'widget') {
       window.history.replaceState({}, '', '/widget' + window.location.search);
     } else if (page === 'super-admin') {
       window.history.replaceState({}, '', '/super-admin');
-    } else if (page === 'landing') {
+    } else if (page === 'landing' || page === 'workspace-login') {
       window.history.replaceState({}, '', '/');
     } else if (window.location.pathname === '/widget' || window.location.pathname === '/super-admin') {
       window.history.replaceState({}, '', '/');
@@ -64,6 +86,19 @@ export function AppProvider({ children }) {
     setStoredKey(type, value);
     setAuthKeys(getStoredKeys());
   }, []);
+
+  const lockWorkspace = useCallback(() => {
+    setStoredKey('companyAdmin', '');
+    setStoredKey('widget', '');
+    setAuthKeys(getStoredKeys());
+    setActiveCompanyName('');
+    setDocuments([]);
+    setCompanyAnalytics(null);
+    setCompanyTickets([]);
+    setRecentQueries([]);
+    setTotalQueriesCount(0);
+    setViewerTarget(null);
+  }, [setActiveCompanyName]);
 
   const checkBackendHealth = useCallback(async () => {
     try {
@@ -97,19 +132,30 @@ export function AppProvider({ children }) {
   );
 
   const refreshCompanyWorkspace = useCallback(
-    async (silent = true) => {
-      if (!authKeys.companyAdminKey) {
+    async (silent = true, rethrowError = false) => {
+      const currentKeys = getStoredKeys();
+      const adminKey = currentKeys.companyAdminKey || authKeys.companyAdminKey;
+
+      if (!adminKey) {
         setCompanyAnalytics(null);
         setCompanyTickets([]);
         return;
       }
       try {
         const [analyticsData, ticketsData] = await Promise.all([
-          fetchCompanyAnalytics(authKeys.companyAdminKey),
-          fetchCompanyTickets(null, authKeys.companyAdminKey),
+          fetchCompanyAnalytics(adminKey),
+          fetchCompanyTickets(null, adminKey),
         ]);
         setCompanyAnalytics(analyticsData);
         setCompanyTickets(ticketsData);
+        const resolvedName =
+          analyticsData?.company_name ||
+          analyticsData?.name ||
+          analyticsData?.company?.name ||
+          '';
+        if (resolvedName) {
+          setActiveCompanyName(resolvedName);
+        }
         if (typeof analyticsData?.total_queries === 'number') {
           setTotalQueriesCount(analyticsData.total_queries);
         }
@@ -125,18 +171,31 @@ export function AppProvider({ children }) {
         }
       } catch (err) {
         if (!silent) showToast(errorMessage(err), 'error');
+        if (rethrowError) throw err;
       }
     },
-    [authKeys.companyAdminKey, showToast]
+    [authKeys.companyAdminKey, setActiveCompanyName, showToast]
   );
 
   useEffect(() => {
     checkBackendHealth();
-    if (activePage !== 'widget') {
+    const isWorkspacePage =
+      activePage !== 'widget' &&
+      activePage !== 'landing' &&
+      activePage !== 'workspace-login' &&
+      activePage !== 'super-admin';
+
+    if (isWorkspacePage && authKeys.companyAdminKey) {
       refreshDocuments(true);
       refreshCompanyWorkspace(true);
     }
-  }, [activePage, checkBackendHealth, refreshDocuments, refreshCompanyWorkspace]);
+  }, [
+    activePage,
+    authKeys.companyAdminKey,
+    checkBackendHealth,
+    refreshDocuments,
+    refreshCompanyWorkspace,
+  ]);
 
   const handleUploadDocument = useCallback(
     async (file) => {
@@ -206,6 +265,9 @@ export function AppProvider({ children }) {
         setActivePage,
         authKeys,
         saveAuthKey,
+        lockWorkspace,
+        activeCompanyName,
+        setActiveCompanyName,
         documents,
         docsLoading,
         docsError,
@@ -215,6 +277,7 @@ export function AppProvider({ children }) {
         refreshCompanyWorkspace,
         companyAnalytics,
         companyTickets,
+        analyticsError,
         handleUpdateTicketStatus,
         handleUploadDocument,
         recentQueries,

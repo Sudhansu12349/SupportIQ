@@ -21,7 +21,7 @@ from app.services.document_registry import (
     get_document,
     delete_document
 )
-from app.services.database import DEFAULT_COMPANY_ID
+from app.services.database import DEFAULT_COMPANY_ID,delete_company,get_company_by_id
 from app.services.auth import (
     create_company,
     list_companies,
@@ -523,73 +523,6 @@ def get_document_details(document_id: str):
     return document
 
 
-@app.delete("/admin/documents/{document_id}")
-def permanently_delete_document(
-    document_id: str,
-    _: bool = Depends(verify_admin_key)
-):
-    document = get_document(document_id)
-
-    if document is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Document not found."
-        )
-
-    saved_filename = document.get("saved_filename")
-
-    if not saved_filename or Path(saved_filename).name != saved_filename:
-        raise HTTPException(
-            status_code=500,
-            detail="Invalid document storage metadata."
-        )
-
-    file_path = (UPLOAD_DIR / saved_filename).resolve()
-
-    if file_path.parent != UPLOAD_DIR.resolve():
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid document path."
-        )
-
-    try:
-        # 1. Delete document chunks and embeddings
-        get_uploaded_vector_store().delete_by_document_id(
-            document_id
-        )
-
-        # 2. Delete the physical PDF
-        file_path.unlink(missing_ok=True)
-
-        # 3. Delete document metadata
-        delete_document(document_id)
-
-        # 4. Invalidate cached retrieval indexes
-        get_uploaded_bm25_retriever.cache_clear()
-        get_uploaded_hybrid_retriever.cache_clear()
-
-        logger.warning(
-            "Admin permanently deleted document: %s",
-            document_id
-        )
-
-        return {
-            "status": "deleted",
-            "document_id": document_id,
-            "message": "Document and associated data permanently deleted."
-        }
-
-    except Exception:
-        logger.exception(
-            "Failed to delete document: %s",
-            document_id
-        )
-
-        raise HTTPException(
-            status_code=500,
-            detail="Document deletion failed. Check server logs."
-        )
-
 # --------------------------------------------------
 # Shared RAG execution helper & Chat endpoints
 # --------------------------------------------------
@@ -780,6 +713,42 @@ def widget_chat(
             detail="SupportIQ could not process the question. Please try again.",
         )
 
+@app.post("/company/chat", response_model=WidgetChatResponse)
+def company_admin_chat(
+    request: ChatRequest,
+    company: dict = Depends(verify_company_admin),
+):
+    question = request.question.strip()
+    if not question:
+        raise HTTPException(
+            status_code=422,
+            detail="Question cannot be empty or whitespace.",
+        )
+
+    try:
+        turn = _execute_rag_turn(
+            question=question,
+            company_id=company["company_id"],
+            session_id=request.session_id,
+            document_ids=request.document_ids,
+            use_default_policy_fallback=False,
+        )
+        return WidgetChatResponse(
+            company_name=company["name"],
+            **turn,
+        )
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception(
+            "Error while processing company admin chat for company %s",
+            company["company_id"],
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="SupportIQ could not process the question. Please try again.",
+        )
+
 class CreateCompanyRequest(BaseModel):
     name: str = Field(min_length=2, max_length=120)
 
@@ -921,6 +890,75 @@ def update_company_status(
 
     return updated
 
+@app.delete("/platform/companies/{company_id}")
+def permanently_delete_company(
+    company_id: str,
+    _: bool = Depends(verify_platform_admin),
+):
+    if company_id == DEFAULT_COMPANY_ID:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot delete the default workspace.",
+        )
+
+    company = get_company_by_id(company_id)
+    if company is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Company not found.",
+        )
+
+    documents = list_documents(company_id=company_id)
+    upload_root = UPLOAD_DIR.resolve()
+
+    try:
+        # 1. Delete all ChromaDB chunks and embeddings for this company
+        get_uploaded_vector_store().delete_by_company_id(company_id)
+
+        # 2. Delete all physical PDFs belonging to this company
+        deleted_files = 0
+        for doc in documents:
+            saved_filename = doc.get("saved_filename")
+            if not saved_filename or Path(saved_filename).name != saved_filename:
+                continue
+            file_path = (UPLOAD_DIR / saved_filename).resolve()
+            if file_path.parent == upload_root and file_path.exists():
+                file_path.unlink(missing_ok=True)
+                deleted_files += 1
+
+        # 3. Delete company from SQLite (cascades to documents, sessions, messages, queries, tickets)
+        delete_company(company_id)
+
+        # 4. Invalidate cached retrieval indexes
+        get_uploaded_bm25_retriever.cache_clear()
+        get_uploaded_hybrid_retriever.cache_clear()
+
+        logger.warning(
+            "Super-Admin permanently deleted company: %s (%s)",
+            company["name"],
+            company_id,
+        )
+
+        return {
+            "status": "deleted",
+            "company_id": company_id,
+            "company_name": company["name"],
+            "deleted_documents": deleted_files,
+            "message": "Company workspace and all associated data permanently deleted.",
+        }
+
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception(
+            "Failed to delete company workspace: %s",
+            company_id,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Company deletion failed. Check server logs.",
+        )
+
 
 # --------------------------------------------------
 # Tier 2: Company Admin Document Endpoints
@@ -1028,8 +1066,11 @@ def company_analytics(
     company: dict = Depends(verify_company_admin),
 ):
     """Return live query trends, groundedness rate, and knowledge gaps for one company."""
-    return get_company_analytics(company["company_id"])
-
+    analytics = get_company_analytics(company["company_id"])
+    return {
+        **analytics,
+        "company_name": company.get("name") or company.get("company_name") or "",
+    }
 
 @app.get("/company/tickets")
 def company_tickets(

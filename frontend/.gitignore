@@ -1,4 +1,18 @@
+# Environment & Secrets
+.env
+*.env
+
+# Python / Virtual Environment
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local Databases & Uploads
+*.db
+*.sqlite3
+uploads/
+
+# React / Vite Frontend
 node_modules/
 dist/
-.env
-.DS_Store

@@ -20,32 +20,32 @@ export default function Logo({ size = 36 }) {
     >
       <defs>
         <linearGradient id={bandGrad} x1="22" y1="16" x2="98" y2="62" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#073b73" />
-          <stop offset="50%" stopColor="#0284c7" />
-          <stop offset="100%" stopColor="#063970" />
+          <stop offset="0%" stopColor="#065f46" />
+          <stop offset="50%" stopColor="#10b981" />
+          <stop offset="100%" stopColor="#047857" />
         </linearGradient>
 
         <linearGradient id={coreGrad} x1="30" y1="78" x2="88" y2="38" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#0284c7" />
-          <stop offset="48%" stopColor="#06b6d4" />
-          <stop offset="100%" stopColor="#10d48e" />
+          <stop offset="0%" stopColor="#34d399" />
+          <stop offset="52%" stopColor="#6ee7b7" />
+          <stop offset="100%" stopColor="#a7f3d0" />
         </linearGradient>
 
         <linearGradient id={earLeftGrad} x1="12" y1="52" x2="32" y2="86" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#10e29a" />
-          <stop offset="55%" stopColor="#06b6d4" />
-          <stop offset="100%" stopColor="#073b73" />
+          <stop offset="0%" stopColor="#a7f3d0" />
+          <stop offset="55%" stopColor="#34d399" />
+          <stop offset="100%" stopColor="#059669" />
         </linearGradient>
 
         <linearGradient id={earRightGrad} x1="108" y1="52" x2="88" y2="86" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#10e29a" />
-          <stop offset="55%" stopColor="#06b6d4" />
-          <stop offset="100%" stopColor="#073b73" />
+          <stop offset="0%" stopColor="#a7f3d0" />
+          <stop offset="55%" stopColor="#34d399" />
+          <stop offset="100%" stopColor="#059669" />
         </linearGradient>
 
         <linearGradient id={micGrad} x1="54" y1="100" x2="94" y2="84" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#0284c7" />
-          <stop offset="100%" stopColor="#063970" />
+          <stop offset="0%" stopColor="#10b981" />
+          <stop offset="100%" stopColor="#065f46" />
         </linearGradient>
       </defs>
 
@@ -62,14 +62,14 @@ export default function Logo({ size = 36 }) {
         d="M25.5 50.5C17.5 53 13 59.5 13 67.5C13 75.5 17.5 82 25.5 84.5V50.5Z"
         fill={`url(#${earLeftGrad})`}
       />
-      <rect x="23" y="48" width="10.5" height="39" rx="5.25" fill="#064582" />
+      <rect x="23" y="48" width="10.5" height="39" rx="5.25" fill="#065f46" />
 
       {/* Right Ear Cup */}
       <path
         d="M94.5 50.5C102.5 53 107 59.5 107 67.5C107 75.5 102.5 82 94.5 84.5V50.5Z"
         fill={`url(#${earRightGrad})`}
       />
-      <rect x="86.5" y="48" width="10.5" height="39" rx="5.25" fill="#064582" />
+      <rect x="86.5" y="48" width="10.5" height="39" rx="5.25" fill="#065f46" />
 
       {/* Boom Microphone */}
       <path
@@ -93,9 +93,9 @@ export default function Logo({ size = 36 }) {
       />
 
       {/* Three Dots */}
-      <circle cx="49.5" cy="64.5" r="3.3" fill="#0a3d78" />
-      <circle cx="58.8" cy="64.5" r="3.3" fill="#0a3d78" />
-      <circle cx="68.1" cy="64.5" r="3.3" fill="#0a3d78" />
+      <circle cx="49.5" cy="64.5" r="3.3" fill="#065f46" />
+      <circle cx="58.8" cy="64.5" r="3.3" fill="#065f46" />
+      <circle cx="68.1" cy="64.5" r="3.3" fill="#065f46" />
     </svg>
   );
 }

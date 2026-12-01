@@ -194,3 +194,27 @@ def _migrate_legacy_json(conn: sqlite3.Connection) -> None:
                 item.get("uploaded_at") or item.get("created_at") or utc_now_iso(),
             ),
         )
+def get_company_by_id(company_id: str) -> dict | None:
+    """Return basic company details by company_id, or None if not found."""
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT company_id, name, is_active FROM companies WHERE company_id = ?",
+            (company_id,),
+        ).fetchone()
+        return dict(row) if row is not None else None
+    finally:
+        conn.close()
+        
+def delete_company(company_id: str) -> bool:
+    """Permanently delete a company and cascade-delete all tenant DB records."""
+    conn = get_connection()
+    try:
+        with conn:
+            cursor = conn.execute(
+                "DELETE FROM companies WHERE company_id = ?",
+                (company_id,),
+            )
+            return cursor.rowcount > 0
+    finally:
+        conn.close()

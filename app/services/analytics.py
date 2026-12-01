@@ -207,13 +207,23 @@ def get_platform_analytics() -> dict:
                 c.company_id,
                 c.name,
                 c.is_active,
-                COUNT(DISTINCT d.document_id) AS document_count,
-                COUNT(DISTINCT q.id) AS query_count,
-                COALESCE(SUM(q.was_answered), 0) AS grounded_count
+                COALESCE(d.document_count, 0) AS document_count,
+                COALESCE(q.query_count, 0) AS query_count,
+                COALESCE(q.grounded_count, 0) AS grounded_count
             FROM companies c
-            LEFT JOIN documents d ON c.company_id = d.company_id
-            LEFT JOIN query_logs q ON c.company_id = q.company_id
-            GROUP BY c.company_id
+            LEFT JOIN (
+                SELECT company_id, COUNT(*) AS document_count
+                FROM documents
+                GROUP BY company_id
+            ) d ON c.company_id = d.company_id
+            LEFT JOIN (
+                SELECT
+                    company_id,
+                    COUNT(*) AS query_count,
+                    COALESCE(SUM(was_answered), 0) AS grounded_count
+                FROM query_logs
+                GROUP BY company_id
+            ) q ON c.company_id = q.company_id
             ORDER BY query_count DESC, c.created_at DESC
             """
         ).fetchall()

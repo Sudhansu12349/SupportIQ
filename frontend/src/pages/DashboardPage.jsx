@@ -11,12 +11,12 @@ import {
 import { useApp } from '../context/AppContext';
 import StatCard from '../components/StatCard';
 import { formatFileSize } from '../utils/normalizers';
-import { QUERY_TREND_7D, QUERY_TREND_30D } from '../utils/mockData';
 
 export default function DashboardPage() {
   const {
     documents,
     authKeys,
+    activeCompanyName,
     companyAnalytics,
     totalQueriesCount,
     recentQueries,
@@ -41,17 +41,25 @@ export default function DashboardPage() {
     ? range === '7d'
       ? companyAnalytics.trend_7d || []
       : companyAnalytics.trend_30d || []
-    : range === '7d'
-      ? QUERY_TREND_7D
-      : QUERY_TREND_30D;
+    : [];
 
-  const groundedLabel = isLiveTenant ? `${companyAnalytics.grounded_rate}%` : '92.6%';
+  const groundedLabel = isLiveTenant ? `${companyAnalytics.grounded_rate}%` : '—';
   const groundedDelta = isLiveTenant
     ? `${companyAnalytics.open_tickets_count} open ticket${companyAnalytics.open_tickets_count === 1 ? '' : 's'}`
-    : 'Demo baseline';
+    : 'Connect admin key';
 
-  const widgetKey = authKeys.widgetKey || 'pk_live_YOUR_WIDGET_KEY';
-  const embedSnippet = `<iframe src="${window.location.origin}/widget?key=${widgetKey}&embed=1" width="400" height="600" style="border:none;border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,0.14);"></iframe>`;
+  // Always prefer the real Company Name, never raw company_id
+  const displayCompanyName =
+    activeCompanyName ||
+    companyAnalytics?.company_name ||
+    companyAnalytics?.name ||
+    'Company Workspace';
+
+  const embedSnippet = authKeys.widgetKey
+    ? `<script src="${window.location.origin}/widget.js" data-widget-key="${authKeys.widgetKey}"${
+        companyAnalytics?.company_id ? ` data-company-id="${companyAnalytics.company_id}"` : ''
+      } async></script>`
+    : '';
 
   const handleQuickAsk = (e) => {
     e.preventDefault();
@@ -60,58 +68,136 @@ export default function DashboardPage() {
     setQuickPrompt('');
   };
 
-  const copyEmbedCode = () => {
+  const copyEmbedScript = () => {
+    if (!embedSnippet) return;
     navigator.clipboard.writeText(embedSnippet);
-    showToast('Widget embed snippet copied to clipboard.');
+    showToast('Widget embed script copied to clipboard.');
   };
 
   return (
-    <div>
+    <div className="fade-up">
+      {/* Page Header */}
       <div className="page-header">
         <div>
-          <h1 className="page-title">Dashboard</h1>
-          <p className="page-subtitle">
-            {isLiveTenant
-              ? `Live telemetry for workspace ${companyAnalytics.company_id}.`
-              : 'Demo workspace overview. Connect a Company Admin Key in Settings for live tenant telemetry.'}
-          </p>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span
-            className="badge"
-            style={{
-              background: backendHealthy === false ? '#fef2f2' : '#d1fae5',
-              color: backendHealthy === false ? '#991b1b' : '#047857',
-              padding: '7px 13px',
-            }}
+            className="badge badge-green"
+            style={{ marginBottom: 8, padding: '4px 10px', fontSize: 11.5 }}
           >
             <span
               className={`live-dot ${backendHealthy ? 'pulse' : ''}`}
               style={{ background: backendHealthy === false ? '#ef4444' : '#10b981' }}
             />
-            {backendHealthy === false ? 'Backend Offline' : isLiveTenant ? 'Live Tenant' : 'Demo Mode'}
+            {backendHealthy === false
+              ? 'Backend Offline'
+              : isLiveTenant
+              ? 'Live Tenant Workspace'
+              : 'Workspace Active'}
           </span>
+          <h1 className="page-title" style={{ color: '#064e3b' }}>
+            {displayCompanyName}
+          </h1>
+          <p className="page-subtitle">
+            Manage indexed PDF guides, monitor live customer queries, and handle escalated tickets.
+          </p>
+        </div>
 
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-outline" onClick={() => setActivePage('analytics')}>
+            View Tickets
+          </button>
           <button type="button" className="btn btn-primary" onClick={() => setActivePage('uploads')}>
             + Upload PDF
           </button>
         </div>
       </div>
 
+      {/* Company Name & Embed Script Bar */}
+      <div
+        className="card"
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 14,
+          marginBottom: 20,
+          padding: '16px 20px',
+          background: 'linear-gradient(135deg, #f0fdf6 0%, #ffffff 100%)',
+          borderColor: '#bcebd4',
+        }}
+      >
+        <div>
+          <div
+            style={{
+              fontSize: 11.5,
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+              color: '#059669',
+            }}
+          >
+            Active Organization
+          </div>
+          <div style={{ fontSize: 17, fontWeight: 800, color: '#064e3b', marginTop: 2 }}>
+            {displayCompanyName}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {embedSnippet && (
+            <button
+              type="button"
+              className="btn btn-outline"
+              style={{ padding: '7px 12px', fontSize: 12.5 }}
+              onClick={copyEmbedScript}
+              title={embedSnippet}
+            >
+              Copy Embed Script
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ padding: '7px 14px', fontSize: 12.5 }}
+            onClick={() => setActivePage('widget')}
+          >
+            Launch Widget →
+          </button>
+        </div>
+      </div>
+
       {/* Quick Ask Command Banner */}
       <div className="quick-ask-banner">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
           <div>
-            <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>
-              Ask Your Policy Knowledge Base
+            <div style={{ fontSize: 19, fontWeight: 800, letterSpacing: '-0.015em' }}>
+              Test Your Knowledge Base Instantly
             </div>
-            <div style={{ fontSize: 13.5, color: '#a7f3d0', marginTop: 2 }}>
-              Jump straight into grounded multi-document RAG answers with citations.
+            <div style={{ fontSize: 13.5, color: '#d1fae5', marginTop: 3 }}>
+              Ask any customer question to inspect grounded answers and exact PDF page citations.
             </div>
           </div>
-          <span style={{ fontSize: 12.5, color: '#cbd5e1' }}>
-            {processedCount} of {documents.length} PDFs ready
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 700,
+              background: 'rgba(255, 255, 255, 0.14)',
+              border: '1px solid rgba(167, 243, 208, 0.35)',
+              color: '#ecfdf5',
+              padding: '5px 12px',
+              borderRadius: 999,
+            }}
+          >
+            {processedCount} of {documents.length} PDFs Ready
           </span>
         </div>
 
@@ -122,7 +208,16 @@ export default function DashboardPage() {
             value={quickPrompt}
             onChange={(e) => setQuickPrompt(e.target.value)}
           />
-          <button type="submit" className="btn btn-primary" style={{ padding: '9px 18px' }}>
+          <button
+            type="submit"
+            className="btn"
+            style={{
+              background: '#ffffff',
+              color: '#064e3b',
+              fontWeight: 700,
+              padding: '9px 18px',
+            }}
+          >
             Ask AI →
           </button>
         </form>
@@ -133,7 +228,7 @@ export default function DashboardPage() {
         <StatCard
           label="Total Documents"
           value={documents.length}
-          delta={`${processedCount} ready for RAG`}
+          delta={`${processedCount} ready for search`}
           tone="green"
           icon={
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -146,7 +241,7 @@ export default function DashboardPage() {
         <StatCard
           label="Storage Indexed"
           value={totalBytes > 0 ? formatFileSize(totalBytes) : '0 KB'}
-          delta={isLiveTenant ? 'Scoped to company' : 'Default workspace'}
+          delta="Scoped to workspace"
           tone="teal"
           icon={
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -184,20 +279,21 @@ export default function DashboardPage() {
       </div>
 
       {/* Main Analytics + Queries Grid */}
-      <div className="grid-2-asym" style={{ marginBottom: 20 }}>
+      <div className="grid-2-asym" style={{ marginBottom: 22 }}>
         <div className="card">
           <div className="card-header">
-            <h2 className="card-title">Query Trend {isLiveTenant ? '(Live)' : ''}</h2>
+            <h2 className="card-title">Query Activity {isLiveTenant ? '(Live)' : ''}</h2>
             <select
               value={range}
               onChange={(e) => setRange(e.target.value)}
               style={{
-                padding: '6px 10px',
-                borderRadius: 8,
-                border: '1px solid var(--border-subtle)',
+                padding: '6px 11px',
+                borderRadius: 9,
+                border: '1px solid #bcebd4',
                 fontSize: 13,
-                background: '#ffffff',
-                color: 'var(--text-primary)',
+                background: '#f6fdf9',
+                color: '#064e3b',
+                fontWeight: 600,
               }}
             >
               <option value="7d">Last 7 Days</option>
@@ -210,27 +306,27 @@ export default function DashboardPage() {
               <AreaChart data={chartData} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
                 <defs>
                   <linearGradient id="queryTrendFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.34} />
-                    <stop offset="95%" stopColor="#06b6d4" stopOpacity={0.02} />
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#a7f3d0" stopOpacity={0.03} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2f3ea" vertical={false} />
                 <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#64748b' }} axisLine={false} tickLine={false} />
                 <Tooltip
                   contentStyle={{
                     borderRadius: 10,
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid #bcebd4',
                     fontSize: 13,
                   }}
                 />
                 <Area
                   type="monotone"
                   dataKey="queries"
-                  stroke="#10b981"
+                  stroke="#059669"
                   strokeWidth={2.6}
                   fill="url(#queryTrendFill)"
-                  dot={{ r: 4, fill: '#10b981', stroke: '#ffffff', strokeWidth: 2 }}
+                  dot={{ r: 4, fill: '#059669', stroke: '#ffffff', strokeWidth: 2 }}
                   activeDot={{ r: 6 }}
                 />
               </AreaChart>
@@ -240,21 +336,21 @@ export default function DashboardPage() {
 
         <div className="card">
           <div className="card-header">
-            <h2 className="card-title">Recent Queries</h2>
+            <h2 className="card-title">Recent Customer Queries</h2>
             <button
               type="button"
               className="btn btn-ghost"
-              style={{ padding: '4px 8px', fontSize: 13, color: 'var(--brand-dark)' }}
+              style={{ padding: '4px 8px', fontSize: 13, color: '#059669' }}
               onClick={() => setActivePage('analytics')}
             >
-              View Analytics →
+              View All →
             </button>
           </div>
 
           <div>
             {recentQueries.length === 0 ? (
-              <div style={{ padding: '16px 0', fontSize: 13.5, color: 'var(--text-secondary)' }}>
-                No queries logged yet for this company. Send a message in the Customer Widget to see live logs.
+              <div style={{ padding: '20px 0', fontSize: 13.5, color: 'var(--text-secondary)' }}>
+                No queries logged yet. Test your Customer Widget to see real-time query logs here.
               </div>
             ) : (
               recentQueries.slice(0, 6).map((item) => (
@@ -262,7 +358,7 @@ export default function DashboardPage() {
                   key={item.id}
                   className="query-row"
                   onClick={() => openChatWithPrompt(item.question)}
-                  title="Run this query in Chat"
+                  title="Run this query in AI Chat"
                 >
                   <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                     <span
@@ -274,7 +370,14 @@ export default function DashboardPage() {
                         flexShrink: 0,
                       }}
                     />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>
+                    <span
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        fontWeight: 500,
+                      }}
+                    >
                       {item.question}
                     </span>
                   </span>
@@ -288,47 +391,14 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Website Widget Embed Snippet Card */}
-      <div className="card" style={{ marginBottom: 20 }}>
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">Website Widget Embed Code</h2>
-            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>
-              Paste this iframe into any client website to embed their isolated SupportIQ assistant.
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-outline" onClick={() => setActivePage('widget')}>
-              Preview Widget
-            </button>
-            <button type="button" className="btn btn-primary" onClick={copyEmbedCode}>
-              Copy Snippet
-            </button>
-          </div>
-        </div>
-        <pre
-          style={{
-            margin: 0,
-            padding: '12px 14px',
-            borderRadius: 10,
-            background: '#0f172a',
-            color: '#e2e8f0',
-            fontSize: 12.5,
-            overflowX: 'auto',
-          }}
-        >
-          {embedSnippet}
-        </pre>
-      </div>
-
       {/* Live Library Snapshot */}
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Recently Uploaded PDFs</h2>
+          <h2 className="card-title">Indexed Knowledge Base</h2>
           <button
             type="button"
             className="btn btn-ghost"
-            style={{ padding: '4px 8px', fontSize: 13, color: 'var(--brand-dark)' }}
+            style={{ padding: '4px 8px', fontSize: 13, color: '#059669' }}
             onClick={() => setActivePage('uploads')}
           >
             Manage All ({documents.length}) →
@@ -340,7 +410,13 @@ export default function DashboardPage() {
             No PDFs uploaded yet. Click <strong>+ Upload PDF</strong> to index your first policy document.
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+              gap: 12,
+            }}
+          >
             {documents.slice(0, 6).map((doc) => (
               <div
                 key={doc.id}
@@ -353,15 +429,15 @@ export default function DashboardPage() {
                   })
                 }
                 style={{
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 11,
-                  padding: '12px 14px',
+                  border: '1px solid #d1eae0',
+                  borderRadius: 12,
+                  padding: '13px 15px',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 10,
-                  background: '#f8fafc',
+                  background: '#f7fefb',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
@@ -371,6 +447,7 @@ export default function DashboardPage() {
                       style={{
                         fontWeight: 600,
                         fontSize: 13.5,
+                        color: '#064e3b',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
