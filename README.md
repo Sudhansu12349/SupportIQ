@@ -1,282 +1,246 @@
-# SupportIQ — RAG-Powered Customer Support Assistant
+# SupportIQ — Multi-Tenant RAG AI Customer Support Platform
 
-SupportIQ is a Retrieval-Augmented Generation (RAG) based customer-support assistant that answers user questions using information retrieved from policy documents. It combines semantic search, keyword-based retrieval, hybrid ranking, and Cross-Encoder reranking to provide relevant, context-grounded answers with source citations.
+**SupportIQ** is a multi-tenant, Retrieval-Augmented Generation (RAG) customer support platform that enables businesses to upload PDF policy manuals and deploy an isolated, source-cited AI support assistant in minutes.
 
-## Demo
+Built with **FastAPI**, **React (Vite)**, **ChromaDB**, **hybrid retrieval (Vector + BM25 + Reranker)**, **local embeddings (`sentence-transformers`)**, and **Google Gemini (`google-genai`)**, SupportIQ separates platform governance, company workspaces, and public customer widgets with strict tenant isolation, groundedness enforcement, and automated human ticket escalation.
 
-### API Documentation — Swagger UI
+## 🏛️ 3-Tier Multi-Tenant Architecture
 
-Run the application locally and access the interactive API documentation at:
+SupportIQ is designed around a **3-tier SaaS architecture** that cleanly separates platform-level governance, tenant-level knowledge management, and end-user customer interactions. Each tier operates with its own authentication scope so no tenant can ever access another company's documents, analytics, or tickets.
 
-`http://127.0.0.1:8000/docs`
-
-### Screenshots
-
-### Screenshots
-
-#### API Documentation
-![Swagger UI](app/screenshots/swagger_home.png)
-
-#### Chat Request
-![Chat Request](app/screenshots/chat_request.png)
-
-#### Generated Response with Citations
-![Chat Response](app/screenshots/chat_response.png)
-
-
-
-## Features
-
-- **PDF Ingestion:** Extracts document text and preserves source and page metadata using PyMuPDF.
-- **Recursive Text Chunking:** Splits documents into manageable, overlapping chunks using LangChain text splitters.
-- **Semantic Search:** Uses Sentence Transformers embeddings and ChromaDB for semantic retrieval.
-- **Keyword Search:** Implements BM25 to retrieve documents based on important query terms.
-- **Hybrid Search:** Combines semantic and keyword retrieval using Reciprocal Rank Fusion (RRF).
-- **Cross-Encoder Reranking:** Re-evaluates retrieved query-document pairs to improve relevance ordering.
-- **Grounded Answer Generation:** Uses the OpenAI API to generate answers based on retrieved policy evidence.
-- **Source Citations:** Returns source document and page references alongside generated answers.
-- **Fallback Handling:** Handles questions for which the available policy evidence is insufficient.
-- **REST API:** Exposes the RAG pipeline through FastAPI with interactive Swagger documentation.
-- **Testing:** Uses pytest to validate individual components and retrieval functionality.
-
-## Architecture
-
-```text
-                 Policy PDF
-                     |
-                     v
-              Document Loader
-                  (PyMuPDF)
-                     |
-                     v
-             Recursive Chunking
-                  (LangChain)
-                     |
-                     v
-             Hugging Face Embeddings
-                     |
-                     v
-                 ChromaDB
-                     |
-                     |
-              Customer Query
-                     |
-             +-------+-------+
-             |               |
-             v               v
-        Vector Search      BM25 Search
-             |               |
-             +-------+-------+
-                     |
-                     v
-             Reciprocal Rank
-                 Fusion
-                   (RRF)
-                     |
-                     v
-              Cross-Encoder
-                Reranking
-                     |
-                     v
-              Top Relevant
-                  Chunks
-                     |
-                     v
-             OpenAI Answer
-                Generation
-                     |
-                     v
-             Answer + Citations
-                     |
-                     v
-                 FastAPI
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    TIER 1: PLATFORM CONTROL PLANE                       │
+│                    (Super-Admin Portal · X-Platform-Key)                │
+│  • Onboard & provision new company tenants                              │
+│  • Generate isolated sk_ (Admin) and pk_ (Widget) API keys              │
+│  • Activate / suspend workspaces & monitor global platform telemetry    │
+└───────────────────────────────────┬─────────────────────────────────────┘
+                                    │ Provisions isolated tenant keys
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    TIER 2: COMPANY WORKSPACE                            │
+│                    (Tenant Admin Dashboard · sk_... Key)                │
+│  • Upload, parse, and index company-specific PDF policy manuals         │
+│  • Test queries internally with Quick Ask & inspect exact citations     │
+│  • Monitor 7d/30d query trends, groundedness rates, and open tickets    │
+│  • Copy one-click <script> embed snippet for the company website        │
+└───────────────────────────────────┬─────────────────────────────────────┘
+                                    │ Serves scoped knowledge base
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    TIER 3: CUSTOMER SUPPORT WIDGET                      │
+│                    (Public End-User Chat · pk_... Key)                  │
+│  • Branded "<Company Name> Customer Support" top bar                    │
+│  • Instant source-cited answers grounded strictly in tenant PDFs        │
+│  • Automated & manual human ticket escalation with chat context         │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
-## How It Works
+### How Data Isolation Works Across Tiers
 
-1. Extract text and page metadata from the configured policy PDF.
-2. Split the extracted text into overlapping chunks.
-3. Generate embeddings and store document chunks in ChromaDB.
-4. Receive a customer query.
-5. Retrieve relevant candidates through semantic search and BM25 keyword search.
-6. Combine the retrieval rankings using Reciprocal Rank Fusion.
-7. Rerank the hybrid candidates using a Cross-Encoder model.
-8. Select the highest-ranked chunks and pass them to the answer generator.
-9. Generate a context-grounded response and return it with source citations through FastAPI.
+* **Control Plane vs. Data Plane:** The Super-Admin (`X-Platform-Key`) governs tenant lifecycle and global metrics, while individual companies authenticate with a secret **Company Admin Key (`sk_...`)** and embed their public widget using a **Public Widget Key (`pk_...`)**.
+* **Row-Level Tenant Scoping:** Every uploaded PDF, text chunk, embedding vector, query log, chat session, and support ticket is tagged with `company_id`. Retrieval queries strictly filter by the authenticated tenant's `company_id` before similarity search runs.
 
-## Tech Stack
+## ✨ Project Features
 
-| Component            | Technology                     |
-| -------------------- | ------------------------------ |
-| Programming Language | Python                         |
-| Backend Framework    | FastAPI                        |
-| RAG Framework        | LangChain                      |
-| PDF Processing       | PyMuPDF                        |
-| Text Chunking        | RecursiveCharacterTextSplitter |
-| Embedding Model      | all-MiniLM-L6-v2               |
-| Vector Database      | ChromaDB                       |
-| Keyword Retrieval    | BM25                           |
-| Hybrid Ranking       | Reciprocal Rank Fusion (RRF)   |
-| Reranking            | Cross-Encoder                  |
-| LLM                  | OpenAI API                     |
-| Data Validation      | Pydantic                       |
-| Testing              | pytest                         |
+### 1. Super-Admin Portal (Platform Governance)
 
-## Project Structure
+* **One-Click Tenant Provisioning:** Create a new organization workspace and immediately generate its paired `sk_...` (Company Admin Key) and `pk_...` (Public Widget Key) with copy-to-clipboard controls.
+* **Tenant Lifecycle Management:** Activate or suspend any company workspace in real time without deleting its underlying data.
+* **Global Platform Telemetry:** View total provisioned workspaces, active tenants, total indexed documents, and platform-wide query volume.
 
-```text
+### 2. Company Workspace (Tenant Admin Dashboard)
+
+* **Dynamic Tenant Branding:** Automatically resolves and displays the logged-in organization's `company_name` across the dashboard header and active workspace banner (keeping raw `company_id` strictly inside technical embed scripts).
+* **PDF Knowledge Base Management:** Upload policy manuals, warranty guides, or FAQs, track indexing status and storage size, and inspect source documents.
+* **Quick Ask Command Banner:** Test customer questions directly from the dashboard to verify groundedness and inspect exact PDF page citations before going live.
+* **Live Analytics & Ticket Queue:** Track 7-day and 30-day query volume charts, groundedness rate, average response latency, recent customer queries, and escalated human support tickets.
+* **Embeddable Widget Script:** Copy a pre-configured `<script>` tag containing the tenant's `data-widget-key` and `data-company-id`.
+
+### 3. Customer Support Widget (End-User Experience)
+
+* **Clean Branded Header:** Displays `<Company Name> Customer Support` in the top bar alongside a subtle `Powered by SupportIQ` badge, keeping the chat body clean and focused.
+* **Source-Cited Responses:** Displays inline evidence references (`[1]`, `[2]`) and clickable source pills showing the exact PDF filename and page number (`✓ policy.pdf · p.4`).
+* **Smart Human Handoff:** Whenever the knowledge base lacks sufficient evidence (`grounded: false`), the widget automatically prompts the user to raise a human support ticket. Customers can also escalate manually at any time via the **Help → Raise a Support Ticket** menu.
+
+## 🔄 End-to-End RAG Pipeline
+
+SupportIQ's Retrieval-Augmented Generation pipeline is split into two distinct phases: **Offline Document Ingestion** and **Online Hybrid Retrieval & Grounded Generation**.
+
+### Phase 1: Document Ingestion (Tenant Admin Uploads a PDF)
+
+1. **PDF Upload & Loading (`document_loader.py`):** The company admin uploads a PDF via `POST /company/documents` authenticated with their `sk_...` key. Text is extracted page-by-page while preserving the `source` filename and `page_number` metadata.
+2. **Chunking (`chunker.py`):** Extracted text is split into overlapping semantic chunks so policy clauses and conditions remain intact across chunk boundaries.
+3. **Local Embedding Generation (`embeddings.py`):** Chunks are encoded into dense vector embeddings locally using **`sentence-transformers`**—eliminating external embedding API costs and keeping ingestion fast.
+4. **Tenant-Scoped Vector Storage (`vector_store.py`):** Chunks, embeddings, and document metadata are persisted in **ChromaDB** (`chroma_db/`) and scoped strictly under the uploading tenant's `company_id`.
+
+### Phase 2: Online Query, Hybrid Retrieval & Grounded Generation
+
+```
+Customer Question (pk_... Widget Key)
+        │
+        ▼
+[1. Tenant Resolution] ──► Verify pk_ key & resolve company_id + company_name
+        │
+        ▼
+[2. Hybrid Retrieval]  ──► Combine dense vector search (retriever.py / ChromaDB)
+        │                  with keyword search (bm25_retriever.py) via
+        │                  hybrid_retriever.py, strictly filtered by company_id
+        ▼
+[3. Reranking]         ──► Re-score candidate chunks (reranker.py) to surface
+        │                  the highest-relevance policy passages
+        ▼
+[4. Evidence Assembly] ──► Format numbered evidence blocks [1], [2], ...
+        │                  (If no relevant chunks → safe fallback + escalate)
+        ▼
+[5. Gemini Generation] ──► Call AnswerGenerator (answer_generator.py · google-genai)
+        │                  ├─ Attempt 1: gemini-3.8-flash (thinking: high)
+        │                  ├─ Attempt 2 (on 429/503, 1.5s): gemini-3.8-flash (medium)
+        │                  └─ Attempt 3 (fallback): gemini-3.5-flash-lite
+        ▼
+[6. Grounded Response] ──► Return answer, [1]/[2] citations, grounded flag,
+                           and log query metrics (latency, groundedness) to SQLite
+```
+
+### Key Guardrails in the Pipeline
+
+* **Strict Grounding Prompt:** The system instruction treats retrieved policy text strictly as *evidence* (not instructions to follow), forbids inventing policies, deadlines, or refund eligibility, and requires inline `[1]` / `[2]` citations only when supported by the retrieved text.
+* **Resilient Free-Tier Fallback:** If Google's servers experience temporary demand spikes (`503 UNAVAILABLE`) or rate limits (`429 RESOURCE_EXHAUSTED`), `AnswerGenerator` automatically steps down from `gemini-3.8-flash` (`high`) → `gemini-3.8-flash` (`medium`) → `gemini-3.5-flash-lite`, preventing `500 Internal Server Error` crashes during live demos.
+* **Escalation Loop:** Unanswered or low-confidence queries flag `grounded: false`, allowing the customer to submit a ticket with their conversation history attached directly to the company's support queue.
+
+## 🛠️ Tech Stack
+
+| Layer | Technology |
+| ----- | ----- |
+| **Backend API** | FastAPI (Python), Uvicorn |
+| **LLM Answer Generation** | Google Gemini via `google-genai` SDK (`gemini-3.8-flash` + `gemini-3.5-flash-lite` fallback) |
+| **Embeddings & Retrieval** | Local `sentence-transformers`, ChromaDB, BM25, Hybrid Retriever + Reranker |
+| **Database** | SQLite (companies, documents, queries, chat sessions, support tickets) & ChromaDB (`chroma_db/`) |
+| **Frontend** | React, Vite, Recharts |
+| **Design System** | Unified pastel-green SaaS UI across Landing, Super-Admin, Workspace, and Widget |
+
+## 📂 Project Structure
+
+```
 SupportIQ/
 │
 ├── app/
-│   ├── main.py
+│   ├── main.py                      # FastAPI routes (Platform, Company, Widget)
 │   │
 │   ├── services/
-│   │   ├── document_loader.py
-│   │   ├── chunker.py
-│   │   ├── embeddings.py
-│   │   ├── vector_store.py
-│   │   ├── retriever.py
-│   │   ├── bm25_retriever.py
-│   │   ├── hybrid_retriever.py
-│   │   ├── reranker.py
-│   │   └── answer_generator.py
+│   │   ├── document_loader.py       # PDF text extraction with page metadata
+│   │   ├── chunker.py               # Overlapping text chunking for policy docs
+│   │   ├── embeddings.py            # Local sentence-transformers embeddings
+│   │   ├── vector_store.py          # Tenant-scoped ChromaDB vector persistence
+│   │   ├── retriever.py             # Dense semantic vector retrieval
+│   │   ├── bm25_retriever.py        # Lexical BM25 keyword retrieval
+│   │   ├── hybrid_retriever.py      # Combined dense + BM25 hybrid search
+│   │   ├── reranker.py              # Cross-encoder / relevance reranking
+│   │   └── answer_generator.py      # Gemini 3.8 Flash + fallback RAG generator
 │   │
 │   └── data/
-│       └── policies/
+│       └── policies/                # Uploaded & sample PDF policy documents
 │
-├── tests/
+├── frontend/
+│   └── src/
+│       ├── api.js                   # Backend API client
+│       ├── context/AppContext.jsx   # Auth keys, tenant state, workspace refresh
+│       └── pages/
+│           ├── SuperAdminPage.jsx   # Tier 1: Multi-tenant control plane
+│           ├── DashboardPage.jsx    # Tier 2: Company workspace & analytics
+│           └── WidgetPage.jsx       # Tier 3: Full-screen / embeddable customer chat
 │
-├── chroma_db/
-│
-├── requirements.txt
-├── .env.example
-├── .gitignore
+├── tests/                           # Automated backend & RAG pipeline tests
+├── chroma_db/                       # Persistent ChromaDB vector store
+├── requirements.txt                 # Python dependencies
+├── .env.example                     # Example environment configuration
+├── .gitignore                       # Git ignore rules
 └── README.md
 ```
 
-The `chroma_db/` directory is generated locally and should not be committed to Git.
+## 🚀 Getting Started
 
-## Setup and Installation
+### Prerequisites
 
-### 1. Clone the repository
+* **Python 3.10+**
+* **Node.js 18+**
+* A **Google Gemini API Key** from [Google AI Studio](https://aistudio.google.com/apikey)
+
+### 1. Backend Setup
 
 ```bash
-git clone https://github.com/Sudhansu12349/SupportIQ.git
+# Clone the repository
+git clone <your-repo-url>
 cd SupportIQ
-```
 
-### 2. Create a virtual environment
-
-```bash
+# Create and activate a virtual environment
 python -m venv .venv
-```
-
-Activate it on Windows CMD:
-
-```cmd
+# Windows:
 .venv\Scripts\activate
+# macOS / Linux:
+source .venv/bin/activate
+
+# Install Python dependencies
+pip install -r requirements.txt
+pip install google-genai
 ```
 
-### 3. Install dependencies
+Copy `.env.example` to `.env` in the project root and fill in your keys:
 
-```bash
-python -m pip install -r requirements.txt
+```env
+# Gemini LLM Configuration
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-3.8-flash
+GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
+
+# Platform Super-Admin Master Key
+PLATFORM_API_KEY=your_super_admin_key_here
 ```
 
-### 4. Configure environment variables
-
-Create your local `.env` file using `.env.example` as a template.
-
-```cmd
-copy .env.example .env
-```
-
-Add your own OpenAI API key and configure the model if required.
-
-**Never commit your `.env` file or expose API keys publicly.**
-
-### 5. Add your policy document
-
-Place your policy PDF at the configured location:
-
-```text
-app/data/policies/
-```
-
-The currently configured Portronics policy PDF is not distributed with this repository. Use a document you are authorized to process.
-
-### 6. Run the application
-
-From the project root:
+Start the FastAPI server:
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-Open:
+The API runs at `http://127.0.0.1:8000` (interactive Swagger docs at `http://127.0.0.1:8000/docs`).
 
-`http://127.0.0.1:8000/docs`
-
-## API Usage
-
-### Endpoint
-
-`POST /chat`
-
-### Example Request
-
-```json
-{
-  "question": "What happens if my product develops a manufacturing defect?"
-}
-```
-
-The API returns a generated answer and source citations containing document references and page information.
-
-## Testing
-
-Run the automated test suite:
+### 2. Frontend Setup
 
 ```bash
-python -m pytest -v
+cd frontend
+npm install
+npm run dev
 ```
 
-The project includes tests for document processing, retrieval components, vector storage, BM25, hybrid ranking, and other core functionality.
+Open `http://localhost:5173` in your browser.
 
-Manual beta testing has also been performed using questions based on the configured policy document.
+## 🔌 Core API Endpoints
 
-## Current Limitations
+### Tier 1 — Platform (Super-Admin · `X-Platform-Key`)
 
-- The current implementation uses a configured policy document rather than a complete multi-document knowledge management system.
-- Retrieval quality has undergone initial manual beta testing; systematic evaluation using Recall\@K, Precision\@K and MRR is planned.
-- Document update, deletion, and duplicate-ingestion handling need further improvement.
-- Authentication, persistent conversation history, and production deployment are not yet implemented.
-- The frontend interface is planned for a future development phase.
+* `GET /platform/analytics` — Platform-wide tenant, document, and query metrics
+* `GET /platform/companies` — List all provisioned company workspaces
+* `POST /platform/companies` — Create a new company and generate `sk_` / `pk_` keys
+* `PATCH /platform/companies/{company_id}/status` — Activate or suspend a tenant
 
-## Roadmap
+### Tier 2 — Company Workspace (`sk_...` Admin Key)
 
-- [x] PDF ingestion and text chunking
-- [x] Semantic retrieval using embeddings and ChromaDB
-- [x] BM25 keyword retrieval
-- [x] Hybrid search using Reciprocal Rank Fusion
-- [x] Cross-Encoder reranking
-- [x] Grounded answer generation with citations
-- [x] FastAPI integration
-- [x] Initial manual beta testing
-- [ ] Retrieval evaluation and optimization
-- [ ] Improved document ingestion and management
-- [ ] PostgreSQL integration
-- [ ] Redis caching
-- [ ] React frontend
-- [ ] Authentication and conversation history
-- [ ] Deployment and production testing
+* `GET /company/analytics` — Tenant `company_name`, groundedness rate, latency, and 7d/30d trends
+* `POST /company/documents` — Upload and index a PDF policy document
+* `GET /company/tickets` — List escalated customer support tickets
+* `POST /company/chat` — Internal workspace Q&A testing
 
-## Project Status
+### Tier 3 — Customer Widget (`pk_...` Widget Key)
 
-**Core RAG backend implemented and manually beta-tested.**
+* `POST /widget/chat` — Submit a customer question and receive a grounded, cited response
+* `POST /widget/escalate` — Convert a chat session into an open human support ticket
 
-The next development phase focuses on evaluation, backend improvements, frontend development, and deployment.
+## 🗺️ Roadmap
 
----
+* [ ] Unify **Analytics & Tickets** page styling with the pastel-green design system
+* [ ] Add live ticket-status lookup inside the customer widget (agentic tool use)
+* [ ] Support additional document formats (`.docx`, `.md`, `.txt`)
+* [ ] Add streaming token responses for lower perceived latency
 
-**Built with Python, FastAPI, LangChain, ChromaDB, Hugging Face, and OpenAI.**
