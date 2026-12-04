@@ -13,6 +13,7 @@ from app.services.session_memory import (
     rewrite_followup_query,
     log_query,
 )
+from fastapi.middleware.cors import CORSMiddleware
 from functools import lru_cache
 from app.services.document_registry import update_document_status
 from app.services.document_registry import (
@@ -65,6 +66,8 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(PROJECT_ROOT / ".env")
 # --------------------------------------------------
 # FastAPI application
 # --------------------------------------------------
@@ -72,6 +75,22 @@ logger = logging.getLogger(__name__)
 app = FastAPI(
     title="SupportIQ",
     version="0.3.0"
+)
+cors_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost:5173,http://localhost:3000",
+    ).split(",")
+    if origin.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # --------------------------------------------------
@@ -110,8 +129,7 @@ def verify_admin_key(
 # Project paths and configuration
 # --------------------------------------------------
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-load_dotenv(PROJECT_ROOT / ".env")
+
 
 PDF_PATH = (
     PROJECT_ROOT
@@ -135,7 +153,7 @@ CHUNK_SIZE = 1024 * 1024          # 1 MB
 # Request and response models
 # --------------------------------------------------
 
-MIN_RERANK_SCORE = float(os.getenv("MIN_RERANK_SCORE", "-2.0"))
+MIN_RERANK_SCORE = float(os.getenv("MIN_RERANK_SCORE", "0.15"))
 
 
 class ChatRequest(BaseModel):
@@ -387,8 +405,8 @@ async def upload_document(file: UploadFile = File(...)):
                 file_size=total_size
         )
        # 8. Extract PDF pages
-        update_document_status(document_id, "processing",total_pages=len(pages),
-            total_chunks=len(chunks))
+        update_document_status(document_id, "processing")
+           
 
         pages = extract_pages(str(file_path))
 
@@ -440,7 +458,10 @@ async def upload_document(file: UploadFile = File(...)):
         )
  
         # 10. Update document status
-        update_document_status(document_id, "processed")
+        update_document_status(document_id, "processed",
+                               total_pages=len(pages),
+                               total_chunks=len(chunks),
+                            )
 
         # 11. Return upload and processing information
         return {
