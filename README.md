@@ -2,7 +2,7 @@
 
 **SupportIQ** is a multi-tenant, Retrieval-Augmented Generation (RAG) customer support platform that enables businesses to upload PDF policy manuals and deploy an isolated, source-cited AI support assistant in minutes.
 
-Built with **FastAPI**, **React (Vite)**, **ChromaDB**, **hybrid retrieval (Vector + BM25 + Reranker)**, **local embeddings (`sentence-transformers`)**, and **Google Gemini (`google-genai`)**, SupportIQ separates platform governance, company workspaces, and public customer widgets with strict tenant isolation, groundedness enforcement, and automated human ticket escalation.
+Built with **FastAPI**, **React (Vite)**, **ChromaDB**, **hybrid retrieval (Vector + BM25 + Reranker)**, **gemini  embeddings (`gemini-embedding-001`)**, and **Google Gemini (`google-genai`)**, SupportIQ separates platform governance, company workspaces, and public customer widgets with strict tenant isolation, groundedness enforcement, and automated human ticket escalation.
 
 ## Screenshots
 
@@ -90,7 +90,7 @@ SupportIQ's Retrieval-Augmented Generation pipeline is split into two distinct p
 
 1. **PDF Upload & Loading (`document_loader.py`):** The company admin uploads a PDF via `POST /company/documents` authenticated with their `sk_...` key. Text is extracted page-by-page while preserving the `source` filename and `page_number` metadata.
 2. **Chunking (`chunker.py`):** Extracted text is split into overlapping semantic chunks so policy clauses and conditions remain intact across chunk boundaries.
-3. **Local Embedding Generation (`embeddings.py`):** Chunks are encoded into dense vector embeddings locally using **`sentence-transformers`**—eliminating external embedding API costs and keeping ingestion fast.
+3. **gemini Embedding Generation (`embeddings.py`):** Chunks are encoded into dense vector embeddings locally using **`sentence-transformers`**—eliminating external embedding API costs and keeping ingestion fast.
 4. **Tenant-Scoped Vector Storage (`vector_store.py`):** Chunks, embeddings, and document metadata are persisted in **ChromaDB** (`chroma_db/`) and scoped strictly under the uploading tenant's `company_id`.
 
 ### Phase 2: Online Query, Hybrid Retrieval & Grounded Generation
@@ -133,7 +133,7 @@ Customer Question (pk_... Widget Key)
 | ----- | ----- |
 | **Backend API** | FastAPI (Python), Uvicorn |
 | **LLM Answer Generation** | Google Gemini via `google-genai` SDK (`gemini-3.8-flash` + `gemini-3.5-flash-lite` fallback) |
-| **Embeddings & Retrieval** | Local `sentence-transformers`, ChromaDB, BM25, Hybrid Retriever + Reranker |
+| **Embeddings & Retrieval** | google-genai embeddings, ChromaDB, BM25, Hybrid Retriever + Reranker |
 | **Database** | SQLite (companies, documents, queries, chat sessions, support tickets) & ChromaDB (`chroma_db/`) |
 | **Frontend** | React, Vite, Recharts |
 | **Design System** | Unified pastel-green SaaS UI across Landing, Super-Admin, Workspace, and Widget |
@@ -262,3 +262,13 @@ Open `http://localhost:5173` in your browser.
 * [ ] Support additional document formats (`.docx`, `.md`, `.txt`)
 * [ ] Add streaming token responses for lower perceived latency
 
+## Live Deployment
+
+- **Live Web App (Vercel):** [https://support-iq-ochre.vercel.app/]
+
+
+> **Note:** The backend is hosted on Render's free tier and spins down after 15 minutes of inactivity. The first request after an idle period may take **40–50 seconds** to wake the server; subsequent requests respond normally.
+
+### Quick Demo Guide
+1. **Default Policy Chat:** Ask any question on the main chat screen to test hybrid retrieval (BM25 + Gemini embeddings), lightweight reranking, and page-level citations against the pre-indexed policy document.
+2. **Multi-Tenant Workspace:** Open the Admin Portal to register a company workspace, upload custom PDF documents, review groundedness analytics, and manage escalated support tickets.
