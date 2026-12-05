@@ -626,7 +626,6 @@ def chat(request: ChatRequest):
             company_id=DEFAULT_COMPANY_ID,
             session_id=request.session_id,
             document_ids=document_ids,
-            use_default_policy_fallback=use_fallback,
         )
         return ChatResponse(**turn)
 
@@ -658,7 +657,6 @@ def widget_chat(
             company_id=company["company_id"],
             session_id=request.session_id,
             document_ids=None,
-            use_default_policy_fallback=False,
         )
         return WidgetChatResponse(
             company_name=company["name"],
@@ -694,7 +692,6 @@ def company_admin_chat(
             company_id=company["company_id"],
             session_id=request.session_id,
             document_ids=request.document_ids,
-            use_default_policy_fallback=False,
         )
         return WidgetChatResponse(
             company_name=company["name"],
@@ -1007,7 +1004,7 @@ def escalate_widget_chat(
     company: dict = Depends(verify_widget_key),
 ):
     """Allow an end-user on a company's website to escalate an unresolved chat."""
-    _, _, answer_generator = get_rag_services()
+    _, answer_generator = get_rag_services()
     try:
         return create_escalation_ticket(
             company_id=company["company_id"],
