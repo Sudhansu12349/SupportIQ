@@ -130,15 +130,6 @@ def verify_admin_key(
 # --------------------------------------------------
 
 
-
-PDF_PATH = (
-    PROJECT_ROOT
-    / "app"
-    / "data"
-    / "policies"
-    / "Portronics- Warranty, Return & Refund Policy – Portronics.pdf"
-)
-
 CHROMA_PATH = PROJECT_ROOT / "chroma_db"
 
 # Uploaded documents directory
@@ -255,50 +246,9 @@ def get_uploaded_hybrid_retriever():
 
 @lru_cache(maxsize=1)
 def get_rag_services():
-
-    logger.info("Initializing SupportIQ RAG services")
-
-    # 1. Load PDF pages
-    pages = extract_pages(str(PDF_PATH))
-    logger.info("Loaded %d PDF pages", len(pages))
-
-    # 2. Split pages into chunks
-    chunks = chunk_pages(pages)
-    logger.info("Created %d document chunks", len(chunks))
-
-    # 3. Initialize embedding model
-    embedding_model = get_embedding_model()
-
-    # 4. Initialize ChromaDB
-    vector_store = VectorStore(
-        embedding_model=embedding_model,
-        persist_directory=str(CHROMA_PATH)
-    )
-
-    vector_store.add_chunks(chunks)
-
-    # 5. Initialize semantic retriever
-    vector_retriever = Retriever(vector_store)
-
-    # 6. Initialize BM25 retriever
-    bm25_retriever = BM25Retriever(chunks)
-
-    # 7. Combine both retrievers using RRF
-    hybrid_retriever = HybridRetriever(
-        vector_retriever=vector_retriever,
-        bm25_retriever=bm25_retriever
-    )
-
-    # 8. Initialize Cross-Encoder reranker
     reranker = Reranker()
-
-    # 9. Initialize answer generator
     answer_generator = AnswerGenerator()
-
-    logger.info("SupportIQ RAG services initialized successfully")
-
-    return hybrid_retriever, reranker, answer_generator
-
+    return reranker, answer_generator
 
 # --------------------------------------------------
 # Root endpoint
@@ -554,7 +504,6 @@ def _execute_rag_turn(
     company_id: str,
     session_id: str | None = None,
     document_ids: list[str] | None = None,
-    use_default_policy_fallback: bool = False,
 ) -> dict:
     """Run multi-turn rewrite, tenant-scoped hybrid search, rerank cutoff, and logging."""
     start_time = time.perf_counter()
@@ -562,7 +511,7 @@ def _execute_rag_turn(
     active_session_id = get_or_create_session(session_id, company_id=company_id)
     history = get_recent_messages(active_session_id, limit=6)
 
-    default_retriever, reranker, answer_generator = get_rag_services()
+    reranker, answer_generator = get_rag_services()
 
     search_query = rewrite_followup_query(
         question=question,
@@ -571,20 +520,13 @@ def _execute_rag_turn(
         model=answer_generator.model,
     )
 
-    if use_default_policy_fallback:
-        candidates = default_retriever.search(
-            query=search_query,
-            top_k=10,
-            candidate_k=10,
-        )
-    else:
-        candidates = get_uploaded_hybrid_retriever().search(
-            query=search_query,
-            top_k=10,
-            candidate_k=10,
-            document_ids=document_ids,
-            company_id=company_id,
-        )
+    candidates = get_uploaded_hybrid_retriever().search(
+        query=search_query,
+        top_k=10,
+        candidate_k=10,
+        document_ids=document_ids,
+        company_id=company_id,
+    )
 
     reranked = reranker.rerank(
         query=search_query,
